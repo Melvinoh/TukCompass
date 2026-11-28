@@ -2,7 +2,7 @@ import express from "express";
 import { Events } from "../../modules/e&a/events.js";
 import { createEvent, getAllEvents, getEventById,updateEvent,deleteEvent } from "../../controllers/e&a/eventController.js";
 import { upload } from '../../middlewares/upload.js';
-import { authenticate } from '../../middlewares/Authenticate.js'
+import { authenticate, authorizeRoles} from '../../middlewares/Authenticate.js'
 
 
 const router = express.Router();
