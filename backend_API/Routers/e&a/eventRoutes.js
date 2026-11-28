@@ -7,10 +7,10 @@ import { authenticate } from '../../middlewares/Authenticate.js'
 
 const router = express.Router();
 
-router.post("/createEvent", authenticate, upload.single("image"), createEvent);
+router.post("/createEvent", authenticate,authorizeRoles('admin'), upload.single("image"), createEvent);
 router.get("/getEvents", getAllEvents);
 router.get("/getEvents/:id", getEventById);
-router.patch('/updateEvent/:id', authenticate, upload.single("file"), updateEvent);
-router.delete('/deleteEvent/:id', deleteEvent);
+router.patch('/updateEvent/:id', authenticate,authorizeRoles('admin'), upload.single("file"), updateEvent);
+router.delete('/deleteEvent/:id',authorizeRoles('admin'), deleteEvent);
 
 export default router;
