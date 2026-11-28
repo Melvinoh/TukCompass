@@ -45,7 +45,7 @@ export const getComments = async (req, res) => {
     }
     return res.status(200).json({
       comments:comments,
-count: comments.length
+      count: comments.length
 
     });
 
