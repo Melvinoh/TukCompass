@@ -118,10 +118,26 @@ export const sendMessage = async (req, res) => {
     );
 
     const payload = { newMessage };
-
-    // createdAt is included in newMessage, so clients can update the time live
+    
     req.io.to(chat.chatID).emit("new_message", payload);
 
+
+    const members = await ChatMember.findAll({
+      where: { chatID: chat.chatID },
+      attributes: ["userID"],
+    });
+
+    const chatUpdate = {
+      chatID: chat.chatID,
+      message: newMessage.messageContent || "",
+      lastMessageTime: new Date(newMessage.createdAt).toISOString(),
+      senderID,
+      senderName: newMessage.dataValues.senderName,
+    };
+
+    members.forEach((m) => {
+      req.io.to(`user:${m.userID}`).emit("chat_updated", chatUpdate);
+    });
     res.status(201).json({
       message: "Message sent successfully",
       data: newMessage,
