@@ -111,17 +111,18 @@ export const sendMessage = async (req, res) => {
     newMessage.dataValues.senderName = `${userDet.fname} ${userDet.sname}`;
     newMessage.dataValues.profileUrl = userDet.profileUrl;
 
-    // Sending a message also means the sender has read everything so far
-    const lastSeen = await ChatMember.update(
-      { lastSeen: new Date(), lastReadAt: new Date() },
+    // Sending a message means the sender has read everything so far
+    await ChatMember.update(
+      { lastReadAt: new Date() },
       { where: { chatID: chat.chatID, userID: senderID } }
     );
 
     const payload = { newMessage };
-    
+
+    // Live update for anyone with this chat open
     req.io.to(chat.chatID).emit("new_message", payload);
 
-
+    // Live update of every member's chat list, even if the chat isn't open
     const members = await ChatMember.findAll({
       where: { chatID: chat.chatID },
       attributes: ["userID"],
@@ -138,10 +139,10 @@ export const sendMessage = async (req, res) => {
     members.forEach((m) => {
       req.io.to(`user:${m.userID}`).emit("chat_updated", chatUpdate);
     });
+
     res.status(201).json({
       message: "Message sent successfully",
-      data: newMessage,
-      lastSeen: lastSeen
+      data: newMessage
     });
 
   } catch (err) {
@@ -159,9 +160,12 @@ export const getUserChats = async (req, res) => {
         {
           model: ChatMember,
           as: "ChatMembers",
-          attributes: ["memberID", "userID", "lastSeen", "lastReadAt"],
+          attributes: ["memberID", "userID", "lastReadAt"],
           include: [
-            { model: User, attributes: ["userID", "fname", "sname", "profileUrl"] }
+            {
+              model: User,
+              attributes: ["userID", "fname", "sname", "profileUrl", "lastSeen"]
+            }
           ]
         },
         {
@@ -202,7 +206,7 @@ export const getUserChats = async (req, res) => {
         receiverName = `${receiver.user_tb.fname} ${receiver.user_tb.sname}`;
         profileUrl = receiver.user_tb.profileUrl || "";
         receiverID = receiver.user_tb.userID || "";
-        receiverLastSeen = receiver.lastSeen;
+        receiverLastSeen = receiver.user_tb.lastSeen;   // now from the User record
       }
 
       const lastMessageDate = lastMessage ? lastMessage.createdAt : null;
