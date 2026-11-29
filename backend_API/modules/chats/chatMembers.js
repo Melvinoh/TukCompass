@@ -1,7 +1,7 @@
 import { sequelize } from "../../config/sequelizeDB.js";
 import { User } from "../Users.js";
-import {Chats} from "./chats.js";
-import{DataTypes} from 'sequelize'
+import { Chats } from "./chats.js";
+import { DataTypes } from "sequelize";
 
 export const ChatMember = sequelize.define("chatMembers_tb", {
     memberID: {
@@ -29,7 +29,11 @@ export const ChatMember = sequelize.define("chatMembers_tb", {
         onUpdate: "CASCADE",
         onDelete: "CASCADE"
     },
-    lastSeen:{
+    lastSeen: {
         type: DataTypes.DATE
+    },
+    lastReadAt: {
+        type: DataTypes.DATE,
+        allowNull: true
     }
 });
