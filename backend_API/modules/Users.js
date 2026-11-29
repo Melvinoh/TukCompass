@@ -1,37 +1,41 @@
-import{DataTypes} from 'sequelize'
-import {sequelize} from '../config/sequelizeDB.js';
+import { DataTypes } from 'sequelize'
+import { sequelize } from '../config/sequelizeDB.js';
 
- export const User = sequelize.define('user_tb', {
-    userID:{
+export const User = sequelize.define('user_tb', {
+    userID: {
         type: DataTypes.STRING(30),
-        allowNull:false,
-        primaryKey:true
+        allowNull: false,
+        primaryKey: true
     },
-    fname:{
+    fname: {
         type: DataTypes.STRING(15),
-        allowNull : false
+        allowNull: false
     },
-    sname:{
+    sname: {
         type: DataTypes.STRING(15),
-        allowNull : false
+        allowNull: false
     },
-    email:{
+    email: {
         type: DataTypes.STRING(30),
-        allowNull : false,
+        allowNull: false,
         unique: true
     },
-    password:{
+    password: {
         type: DataTypes.STRING(100),
         allowNull: false
     },
-    role:{
-        type: DataTypes.ENUM('student','lecturer','admin'),
-        defaultValue:'student'
+    role: {
+        type: DataTypes.ENUM('student', 'lecturer', 'admin'),
+        defaultValue: 'student'
     },
-    mobile:{
+    mobile: {
         type: DataTypes.STRING(15),
     },
-    profileUrl:{
+    profileUrl: {
         type: DataTypes.STRING(100),
+    },
+    lastSeen: {
+        type: DataTypes.DATE,
+        allowNull: true
     },
 })
