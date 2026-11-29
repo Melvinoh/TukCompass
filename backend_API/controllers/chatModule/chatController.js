@@ -5,11 +5,9 @@ import { cloudinary } from "../../config/cloudinary.js";
 import { User } from "../../modules/Users.js";
 
 async function createChat(senderID, receiverID, type, chatName, chatAvatar) {
-
   let chat = null;
 
   if (type === "private" && senderID && receiverID) {
- 
     const userChats = await ChatMember.findAll({
       where: { userID: senderID }
     });
@@ -28,86 +26,81 @@ async function createChat(senderID, receiverID, type, chatName, chatAvatar) {
       }]
     });
 
-    if(chatsWithBoth){
+    if (chatsWithBoth) {
       chat = chatsWithBoth;
-
     }
 
     if (!chat) {
       const transaction = await Chats.sequelize.transaction();
 
       try {
-        const newChat = await Chats.create({ 
-            type: type,
-            chatName: type == "group" ? chatName : null,
-            chatAvatar: type == "group" ? chatAvatar : null,
-        },{transaction});
+        const newChat = await Chats.create({
+          type: type,
+          chatName: type == "group" ? chatName : null,
+          chatAvatar: type == "group" ? chatAvatar : null,
+        }, { transaction });
 
         const membersToAdd = [
           { chatID: newChat.chatID, userID: senderID },
           { chatID: newChat.chatID, userID: receiverID },
         ];
 
-        await ChatMember.bulkCreate(membersToAdd,{transaction});
+        await ChatMember.bulkCreate(membersToAdd, { transaction });
         await transaction.commit();
 
         chat = newChat;
-       
       } catch (error) {
-
         await transaction.rollback();
         console.error("Error creating chat:", error);
       }
     }
   }
   return chat;
-
-};
+}
 
 export const sendMessage = async (req, res) => {
   try {
     const { receiverID, type, message, chatName, chatAvatar } = req.body;
 
-    console.log("Request body:", req.body);
-    const senderID = req.user.userID; 
-
+    const senderID = req.user.userID;
     const file = req.file;
-    const chat = await createChat(senderID, receiverID, type, chatName, chatAvatar);
 
+    const chat = await createChat(senderID, receiverID, type, chatName, chatAvatar);
 
     if (!chat) {
       return res.status(404).json({ message: "Chat not found or could not be created" });
     }
-    
 
     let mediaUrl = null;
     let mediaType = "none";
 
-   
     if (file) {
-
       mediaType = getMediaType(file.originalname);
 
       const uploaded = await cloudinary.uploader.upload(file.path, {
         resource_type: mediaType === "video" ? "video" : "auto",
         folder: "chat_media",
-        public_id: req.file.originalname
-            .split(".")[0]
-            .replace(/\s+/g, "_")
-            .replace(/[^a-zA-Z0-9_-]/g, "")
+        public_id: file.originalname
+          .split(".")[0]
+          .replace(/\s+/g, "_")
+          .replace(/[^a-zA-Z0-9_-]/g, "")
       });
 
       mediaUrl = uploaded.secure_url;
     }
 
     const newMessage = await ChatMessage.create({
-
       chatID: chat.chatID,
       messageContent: message,
       mediaUrl,
       senderID,
-
     });
+
+    // Keep the chat's updatedAt fresh so it reflects the latest activity
+    await Chats.update(
+      { updatedAt: new Date() },
+      { where: { chatID: chat.chatID } }
+    );
 
     const userDet = await User.findOne({
       where: { userID: senderID },
@@ -116,25 +109,20 @@ export const sendMessage = async (req, res) => {
 
     newMessage.dataValues.senderName = `${userDet.fname} ${userDet.sname}`;
     newMessage.dataValues.profileUrl = userDet.profileUrl;
-   
+
     const lastSeen = await ChatMember.update(
       { lastSeen: new Date() },
       { where: { chatID: chat.chatID, userID: senderID } }
-  
     );
 
- const payload = { newMessage };
+    const payload = { newMessage };
 
-  console.log("📤 Emitting to room:", chat.chatID);
-  console.log("📦 Payload type:", typeof payload, payload);
-  console.log("📦 JSON payload:", JSON.stringify(payload, null, 2));
-
-  req.io.to(chat.chatID).emit("new_message", payload);
-
+    // createdAt is included in newMessage, so clients can update the time live
+    req.io.to(chat.chatID).emit("new_message", payload);
 
     res.status(201).json({
       message: "Message sent successfully",
-      data: newMessage ,
+      data: newMessage,
       lastSeen: lastSeen
     });
 
@@ -144,89 +132,87 @@ export const sendMessage = async (req, res) => {
   }
 };
 
-
 export const getUserChats = async (req, res) => {
-
   const userID = req.user.userID;
 
   try {
-  
-  const chats = await Chats.findAll({
-    include: [
-      {
-        model: ChatMember,
-        as: "ChatMembers",        // ✅ second include: full members
-        attributes: ["memberID", "userID", "lastSeen"],
-        include: [
+    const chats = await Chats.findAll({
+      include: [
+        {
+          model: ChatMember,
+          as: "ChatMembers",
+          attributes: ["memberID", "userID", "lastSeen"],
+          include: [
             { model: User, attributes: ["userID", "fname", "sname", "profileUrl"] }
-        ]
-      },
-      {
-        model: ChatMember,
-        as: "UserMembership",
-        required: "true",
-        where:{userID},
-        attributes: [],
-      },
-
-    ],
-    order: [["updatedAt", "DESC"]]
-
-  });
- 
-  const interim = await Promise.all(chats.map(async (chat) => {
-    
-    const lastMessage = await ChatMessage.findOne({
-      where: { chatID: chat.chatID },
-      order: [["createdAt", "DESC"]],
-      limit: 1
+          ]
+        },
+        {
+          model: ChatMember,
+          as: "UserMembership",
+          required: true,
+          where: { userID },
+          attributes: [],
+        },
+      ],
+      order: [["updatedAt", "DESC"]]
     });
-  
-    const recievers = chat.ChatMembers.find(m => m.userID !== userID)
-    let receiverName = chat.chatName || "";
-    let profileurl = chat.chatAvatar || "";
-    let receiverID = "";
 
-    if (!chat.isGroupChat) {
-      if (recievers) {
-        
-        receiverName = `${recievers.user_tb.fname} ${recievers.user_tb.sname}`;
-        profileurl = recievers.user_tb.profileUrl || "";
-        receiverID = recievers.user_tb.userID || "";
+    const interim = await Promise.all(chats.map(async (chat) => {
+      const lastMessage = await ChatMessage.findOne({
+        where: { chatID: chat.chatID },
+        order: [["createdAt", "DESC"]],
+      });
+
+      const receiver = chat.ChatMembers.find(m => m.userID !== userID);
+
+      let receiverName = chat.chatName || "";
+      let profileUrl = chat.chatAvatar || "";
+      let receiverID = "";
+      let receiverLastSeen = null;
+
+      if (chat.type !== "group" && receiver) {
+        receiverName = `${receiver.user_tb.fname} ${receiver.user_tb.sname}`;
+        profileUrl = receiver.user_tb.profileUrl || "";
+        receiverID = receiver.user_tb.userID || "";
+        receiverLastSeen = receiver.lastSeen;
       }
-    }
-    let receiverLastSeen = null;
-    return {
-      chatID: chat.chatID,
-      profileUrl: profileurl || "",
-      receiverName: receiverName || "",
-      receiverID: receiverID || "",
-      lastSeen: receiverLastSeen ? new Date(receiverLastSeen).toISOString() : null,
-      message: lastMessage ? lastMessage.messageContent : "",
-      __lastMessageTime: lastMessage ? new Date(lastMessage.createdAt).getTime() : (chat.updatedAt ? new Date(chat.updatedAt).getTime() : 0)
-    };
-  }));
 
-  interim.sort((a, b) => b.__lastMessageTime - a.__lastMessageTime);
+      const lastMessageDate = lastMessage ? lastMessage.createdAt : null;
 
- 
-  const payload = interim.map(({ __lastMessageTime, ...rest }) => rest);
+      return {
+        chatID: chat.chatID,
+        profileUrl,
+        receiverName,
+        receiverID,
+        lastSeen: receiverLastSeen ? new Date(receiverLastSeen).toISOString() : null,
+        message: lastMessage ? lastMessage.messageContent : "",
+        lastMessageTime: lastMessageDate ? new Date(lastMessageDate).toISOString() : null,
+        __sortTime: lastMessageDate
+          ? new Date(lastMessageDate).getTime()
+          : (chat.updatedAt ? new Date(chat.updatedAt).getTime() : 0)
+      };
+    }));
 
-  return res.json({ 
-    message: "Chats retrieved successfully",
-    chats: interim
-  });
+    interim.sort((a, b) => b.__sortTime - a.__sortTime);
+
+    // Strip the helper sort field before sending
+    const result = interim.map(({ __sortTime, ...rest }) => rest);
+
+    return res.json({
+      message: "Chats retrieved successfully",
+      chats: result
+    });
 
   } catch (err) {
-  console.error(err);
-  return res.status(500).json({ success: false, message: err.message });
+    console.error(err);
+    return res.status(500).json({ success: false, message: err.message });
   }
 };
 
 export const getChatMessages = async (req, res) => {
   try {
     const { chatID } = req.params;
-    const userID = req.user.userID; // from auth middleware
+    const userID = req.user.userID;
 
     const membership = await ChatMember.findOne({
       where: { chatID, userID }
@@ -244,10 +230,9 @@ export const getChatMessages = async (req, res) => {
           attributes: ["userID", "fname", "sname", "profileUrl"]
         }
       ],
-      order: [["createdAt", "ASC"]] // oldest first
+      order: [["createdAt", "ASC"]]
     });
-    
-    // Build payload
+
     const formattedMessages = messages.map(msg => ({
       chatID: msg.chatID,
       messageID: msg.messageID,
@@ -270,10 +255,11 @@ export const getChatMessages = async (req, res) => {
     res.status(500).json({ success: false, message: "Server error" });
   }
 };
+
 function getMediaType(filename) {
   if (!filename) return "file";
 
-  const ext = filename.split('.').pop().toLowerCase();
+  const ext = filename.split(".").pop().toLowerCase();
 
   const imageExts = ["jpg", "jpeg", "png", "gif", "bmp", "webp"];
   const videoExts = ["mp4", "mov", "avi", "mkv", "webm", "flv"];
@@ -283,6 +269,5 @@ function getMediaType(filename) {
   if (videoExts.includes(ext)) return "video";
   if (docExts.includes(ext)) return "document";
 
-  return "file"; // default fallback
+  return "file";
 }
-
