@@ -44,7 +44,9 @@ export const getComments = async (req, res) => {
       return res.status(404).json({ message: "No comments found for this post" });
     }
     return res.status(200).json({
-      comments:comments
+      comments:comments,
+      count: comments.length
+
     });
 
   } catch (error) {

@@ -33,21 +33,21 @@ export const likePost = async (req, res) => {
 
 export const getLikes = async (req, res) => {
   const { id } = req.params;
+  const { userID } = req.user;
+
   try {
-    const likes = await Likes.findAll({
-      where: { postID: id },
+    const [likesCount, userLike] = await Promise.all([
+      Likes.count({ where: { postID: id } }),
+      Likes.findOne({ where: { postID: id, userID } }),
+    ]);
+
+    return res.status(200).json({
+      postID: Number(id),
+      likesCount,
+      liked: !!userLike,
     });
-
-    if (likes.length === 0) {
-      return res.status(404).json({ message: "No likes found for this post" });
-    }
-    return res.status(200).json(likes.length);
-
   } catch (error) {
     console.error("Error fetching likes:", error);
-    return res.status(500).json({
-      message: "Internal server error",
-      error: error.message
-    });
+    return res.status(500).json({ message: "Internal server error" });
   }
-}
+};
