@@ -94,6 +94,10 @@ io.on("connection", async (socket) => {
     }
   });
 
+  socket.on("leave_chat", (chatID) => {
+    socket.leave(chatID);
+  });
+ 
   socket.on("disconnect", () => {
     // Remove this socket, and the user entirely once they have no sockets left
     const sockets = onlineUsers.get(userID);
