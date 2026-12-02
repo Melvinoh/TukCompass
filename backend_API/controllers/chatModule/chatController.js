@@ -160,7 +160,7 @@ export const getUserChats = async (req, res) => {
         {
           model: ChatMember,
           as: "ChatMembers",
-          attributes: ["memberID", "userID", "lastReadAt"],
+          attributes: ["memberID", "userID", "lastReadAt", "clearedAt"],
           include: [
             {
               model: User,
@@ -179,21 +179,33 @@ export const getUserChats = async (req, res) => {
       order: [["updatedAt", "DESC"]]
     });
 
-    const interim = await Promise.all(chats.map(async (chat) => {
+    const interim = (await Promise.all(chats.map(async (chat) => {
+      const receiver = chat.ChatMembers.find(m => m.userID !== userID);
+      const me = chat.ChatMembers.find(m => m.userID === userID);
+      const clearedAt = me?.clearedAt || null;
+
+      // Only messages newer than when I deleted the chat (if I did)
       const lastMessage = await ChatMessage.findOne({
-        where: { chatID: chat.chatID },
+        where: {
+          chatID: chat.chatID,
+          ...(clearedAt ? { createdAt: { [Op.gt]: clearedAt } } : {}),
+        },
         order: [["createdAt", "DESC"]],
       });
 
-      const receiver = chat.ChatMembers.find(m => m.userID !== userID);
-      const me = chat.ChatMembers.find(m => m.userID === userID);
+      // I deleted this chat and nothing new has arrived: hide it
+      if (clearedAt && !lastMessage) return null;
 
-      // Messages from other people, newer than the last time I opened this chat
+      // Unread = from others, newer than my last read AND my last delete
+      const readAfter = [me?.lastReadAt, clearedAt]
+        .filter(Boolean)
+        .sort((a, b) => new Date(b) - new Date(a))[0];
+
       const unreadCount = await ChatMessage.count({
         where: {
           chatID: chat.chatID,
           senderID: { [Op.ne]: userID },
-          ...(me?.lastReadAt ? { createdAt: { [Op.gt]: me.lastReadAt } } : {}),
+          ...(readAfter ? { createdAt: { [Op.gt]: readAfter } } : {}),
         },
       });
 
@@ -206,7 +218,7 @@ export const getUserChats = async (req, res) => {
         receiverName = `${receiver.user_tb.fname} ${receiver.user_tb.sname}`;
         profileUrl = receiver.user_tb.profileUrl || "";
         receiverID = receiver.user_tb.userID || "";
-        receiverLastSeen = receiver.user_tb.lastSeen;   // now from the User record
+        receiverLastSeen = receiver.user_tb.lastSeen;
       }
 
       const lastMessageDate = lastMessage ? lastMessage.createdAt : null;
@@ -224,7 +236,7 @@ export const getUserChats = async (req, res) => {
           ? new Date(lastMessageDate).getTime()
           : (chat.updatedAt ? new Date(chat.updatedAt).getTime() : 0)
       };
-    }));
+    }))).filter(Boolean);
 
     interim.sort((a, b) => b.__sortTime - a.__sortTime);
 
@@ -262,7 +274,11 @@ export const getChatMessages = async (req, res) => {
     );
 
     const messages = await ChatMessage.findAll({
-      where: { chatID },
+      where: {
+        chatID,
+        // Hide anything from before I deleted the chat
+        ...(membership.clearedAt ? { createdAt: { [Op.gt]: membership.clearedAt } } : {}),
+      },
       include: [
         {
           model: User,
@@ -311,6 +327,73 @@ export const markChatRead = async (req, res) => {
     }
 
     res.json({ success: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ success: false, message: "Server error" });
+  }
+};
+
+// Delete a chat for ME only. The other person keeps their copy.
+export const deleteChat = async (req, res) => {
+  try {
+    const { chatID } = req.params;
+    const userID = req.user.userID;
+    const now = new Date();
+
+    const [updated] = await ChatMember.update(
+      { clearedAt: now, lastReadAt: now },
+      { where: { chatID, userID } }
+    );
+
+    if (!updated) {
+      return res.status(404).json({ success: false, message: "Chat not found" });
+    }
+
+    res.json({ success: true, message: "Chat deleted" });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ success: false, message: "Server error" });
+  }
+};
+
+// Delete one of MY messages for everyone in the chat.
+export const deleteMessage = async (req, res) => {
+  try {
+    const { messageID } = req.params;
+    const userID = req.user.userID;
+
+    const message = await ChatMessage.findOne({ where: { messageID } });
+    if (!message) {
+      return res.status(404).json({ success: false, message: "Message not found" });
+    }
+
+    const membership = await ChatMember.findOne({
+      where: { chatID: message.chatID, userID }
+    });
+    if (!membership) {
+      return res.status(403).json({ success: false, message: "Access denied" });
+    }
+
+    if (message.senderID !== userID) {
+      return res.status(403).json({
+        success: false,
+        message: "You can only delete your own messages"
+      });
+    }
+
+    const chatID = message.chatID;
+    await message.destroy();
+
+    // Tell every member's devices, so open screens and chat lists update live
+    const members = await ChatMember.findAll({
+      where: { chatID },
+      attributes: ["userID"],
+    });
+    members.forEach((m) => {
+      req.io.to(`user:${m.userID}`).emit("message_deleted", { chatID, messageID });
+    });
+
+    res.json({ success: true, message: "Message deleted" });
   } catch (err) {
     console.error(err);
     res.status(500).json({ success: false, message: "Server error" });
