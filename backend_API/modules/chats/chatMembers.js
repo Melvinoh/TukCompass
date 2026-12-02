@@ -29,10 +29,13 @@ export const ChatMember = sequelize.define("chatMembers_tb", {
         onUpdate: "CASCADE",
         onDelete: "CASCADE"
     },
-    lastSeen: {
-        type: DataTypes.DATE
-    },
+
     lastReadAt: {
+        type: DataTypes.DATE,
+        allowNull: true
+    },
+  
+    clearedAt: {
         type: DataTypes.DATE,
         allowNull: true
     }
