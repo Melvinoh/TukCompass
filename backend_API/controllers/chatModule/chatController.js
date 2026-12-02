@@ -424,6 +424,7 @@ export const getChatMessages = async (req, res) => {
   }
 };
 
+// Call this when a new message arrives while the user has the chat open
 export const markChatRead = async (req, res) => {
   try {
     const { chatID } = req.params;
@@ -445,15 +446,14 @@ export const markChatRead = async (req, res) => {
 
 // ---------- Delete ----------
 
-
+// Delete a chat for ME only. The other person keeps their copy.
 export const deleteChat = async (req, res) => {
   try {
     const { chatID } = req.params;
     const userID = req.user.userID;
-    const now = new Date();
 
     const [updated] = await ChatMember.update(
-      { clearedAt: now, lastReadAt: now },
+      { clearedAt: new Date() },
       { where: { chatID, userID } }
     );
 
@@ -468,6 +468,7 @@ export const deleteChat = async (req, res) => {
   }
 };
 
+// Delete one of MY messages for everyone in the chat.
 export const deleteMessage = async (req, res) => {
   try {
     const { messageID } = req.params;
@@ -495,7 +496,7 @@ export const deleteMessage = async (req, res) => {
     const chatID = message.chatID;
     await message.destroy();
 
- 
+    // Tell every member's devices, so open screens and chat lists update live
     const members = await ChatMember.findAll({
       where: { chatID },
       attributes: ["userID"],
