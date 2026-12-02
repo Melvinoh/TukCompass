@@ -1,8 +1,9 @@
 import express from "express";
 import { Server } from "socket.io";
 import http from "http";
-import { attachSocketIO } from "./middlewares/socket.js"
+import { Op } from "sequelize";
 import jwt from 'jsonwebtoken';
+import { attachSocketIO } from "./middlewares/socket.js"
 
 import "./modules/Acdemics/Relationship.js";
 import "./modules/club&sport/relationships.js"
@@ -10,6 +11,8 @@ import "./modules/chats/chatRelationships.js";
 import "./modules/e&a/indexR.js"
 
 import { ChatMember } from "./modules/chats/chatMembers.js";
+import { User } from "./modules/Users.js";
+import { markDeliveredForUser } from "./controllers/chatModule/chatController.js";
 
 import registrationRoutes from "./Routers/academics/registrationRoutes.js";
 import classRoutes from "./Routers/academics/classRoutes.js";
@@ -42,6 +45,8 @@ const io = new Server(server)
 
 export const onlineUsers = new Map()
 
+// Kept so nothing that imports it breaks. Presence now goes through the
+// targeted "user_status" event instead of broadcasting to everyone.
 export const broadcastOnline = (io) => {
   const online = Array.from(onlineUsers.keys())
   io.emit('online_Users', { online })
@@ -67,16 +72,47 @@ io.use((socket, next) => {
   }
 });
 
+// Everyone who shares at least one chat with this user
+async function getChatPartners(userID) {
+  const mine = await ChatMember.findAll({ where: { userID }, attributes: ["chatID"] });
+  if (mine.length === 0) return [];
+
+  const others = await ChatMember.findAll({
+    where: {
+      chatID: { [Op.in]: mine.map((m) => m.chatID) },
+      userID: { [Op.ne]: userID },
+    },
+    attributes: ["userID"],
+  });
+
+  return [...new Set(others.map((o) => o.userID))];
+}
+
+// Tell only the people who chat with this user (not every connected client)
+async function emitStatus(io, userID, payload) {
+  try {
+    const partners = await getChatPartners(userID);
+    partners.forEach((p) => io.to(`user:${p}`).emit("user_status", payload));
+  } catch (err) {
+    console.error("emitStatus error:", err);
+  }
+}
+
 io.on("connection", async (socket) => {
-  const userID = socket.user.userID
+  const userID = socket.user.userID;
 
-  if (!onlineUsers.has(userID)) onlineUsers.set(userID, new Set())
-  onlineUsers.get(userID).add(socket.id)
+  const isFirstSocket = !onlineUsers.has(userID);
+  if (isFirstSocket) onlineUsers.set(userID, new Set());
+  onlineUsers.get(userID).add(socket.id);
 
-  // personal room (removed the stray space after "user:")
-  socket.join(`user:${userID}`)
+  socket.join(`user:${userID}`);
 
-  broadcastOnline(io)
+  // This device is connected, so everything waiting for it counts as delivered
+  markDeliveredForUser(io, userID);
+
+  if (isFirstSocket) {
+    emitStatus(io, userID, { userID, online: true, lastSeen: null });
+  }
 
   // Only let users join chat rooms they are actually members of
   socket.on("join_chat", async (chatID) => {
@@ -97,16 +133,59 @@ io.on("connection", async (socket) => {
   socket.on("leave_chat", (chatID) => {
     socket.leave(chatID);
   });
- 
-  socket.on("disconnect", () => {
-    // Remove this socket, and the user entirely once they have no sockets left
+
+  // The app asks "is this person online, or when were they last seen?"
+  // Only answered for people the user shares a chat with.
+  socket.on("get_status", async (targetID, ack) => {
+    if (typeof ack !== "function" || typeof targetID !== "string") return;
+
+    try {
+      const partners = await getChatPartners(userID);
+      if (!partners.includes(targetID)) {
+        return ack({ userID: targetID, online: false, lastSeen: null });
+      }
+
+      const online = onlineUsers.has(targetID);
+      let lastSeen = null;
+
+      if (!online) {
+        const u = await User.findOne({
+          where: { userID: targetID },
+          attributes: ["lastSeen"],
+        });
+        lastSeen = u?.lastSeen ? new Date(u.lastSeen).toISOString() : null;
+      }
+
+      ack({ userID: targetID, online, lastSeen });
+    } catch (err) {
+      console.error("get_status error:", err);
+    }
+  });
+
+  socket.on("disconnect", async () => {
     const sockets = onlineUsers.get(userID);
     if (sockets) {
       sockets.delete(socket.id);
-      if (sockets.size === 0) onlineUsers.delete(userID);
+
+      // Only when the user's LAST socket closes are they truly offline
+      if (sockets.size === 0) {
+        onlineUsers.delete(userID);
+
+        const lastSeen = new Date();
+        try {
+          await User.update({ lastSeen }, { where: { userID } });
+        } catch (err) {
+          console.error("Failed to save lastSeen:", err);
+        }
+
+        emitStatus(io, userID, {
+          userID,
+          online: false,
+          lastSeen: lastSeen.toISOString(),
+        });
+      }
     }
 
-    broadcastOnline(io)
     console.log("❌ User disconnected: " + socket.id);
   });
 });
