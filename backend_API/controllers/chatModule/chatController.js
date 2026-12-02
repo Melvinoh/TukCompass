@@ -5,6 +5,86 @@ import { ChatMessage } from "../../modules/chats/messages.js";
 import { cloudinary } from "../../config/cloudinary.js";
 import { User } from "../../modules/Users.js";
 
+// ---------- Status helpers ----------
+
+const toMs = (d) => (d ? new Date(d).getTime() : 0);
+
+// Status of a message as seen by `viewerID`: "sent" | "delivered" | "read".
+// `others` are the OTHER members' ChatMember rows (lastReadAt, lastDeliveredAt).
+function messageStatus(message, viewerID, others) {
+  if (message.senderID !== viewerID || others.length === 0) return "sent";
+
+  const sentAt = toMs(message.createdAt);
+
+  if (others.every((m) => toMs(m.lastReadAt) >= sentAt)) return "read";
+
+  const allDelivered = others.every(
+    (m) => Math.max(toMs(m.lastDeliveredAt), toMs(m.lastReadAt)) >= sentAt
+  );
+  return allDelivered ? "delivered" : "sent";
+}
+
+// The user opened the chat (or replied in it): everything before now counts as
+// read AND delivered. Tell the other members so their ticks turn blue live.
+async function markRead(io, chatID, userID) {
+  const now = new Date();
+
+  await ChatMember.update(
+    { lastReadAt: now, lastDeliveredAt: now },
+    { where: { chatID, userID } }
+  );
+
+  const others = await ChatMember.findAll({
+    where: { chatID, userID: { [Op.ne]: userID } },
+    attributes: ["userID"],
+  });
+
+  others.forEach((o) => {
+    io.to(`user:${o.userID}`).emit("messages_read", {
+      chatID,
+      userID,
+      at: now.toISOString(),
+    });
+  });
+}
+
+// Called by the socket server when a user connects: every chat they belong to
+// now counts as delivered, and the other members get the grey double ticks.
+export const markDeliveredForUser = async (io, userID) => {
+  try {
+    const memberships = await ChatMember.findAll({
+      where: { userID },
+      attributes: ["chatID"],
+    });
+    if (memberships.length === 0) return;
+
+    const chatIDs = memberships.map((m) => m.chatID);
+    const now = new Date();
+
+    await ChatMember.update(
+      { lastDeliveredAt: now },
+      { where: { userID, chatID: { [Op.in]: chatIDs } } }
+    );
+
+    const others = await ChatMember.findAll({
+      where: { chatID: { [Op.in]: chatIDs }, userID: { [Op.ne]: userID } },
+      attributes: ["chatID", "userID"],
+    });
+
+    others.forEach((o) => {
+      io.to(`user:${o.userID}`).emit("messages_delivered", {
+        chatID: o.chatID,
+        userID,
+        at: now.toISOString(),
+      });
+    });
+  } catch (err) {
+    console.error("markDeliveredForUser error:", err);
+  }
+};
+
+// ---------- Chat creation ----------
+
 async function createChat(senderID, receiverID, type, chatName, chatAvatar) {
   let chat = null;
 
@@ -59,6 +139,8 @@ async function createChat(senderID, receiverID, type, chatName, chatAvatar) {
   return chat;
 }
 
+// ---------- Send ----------
+
 export const sendMessage = async (req, res) => {
   try {
     const { receiverID, type, message, chatName, chatAvatar } = req.body;
@@ -110,17 +192,13 @@ export const sendMessage = async (req, res) => {
 
     newMessage.dataValues.senderName = `${userDet.fname} ${userDet.sname}`;
     newMessage.dataValues.profileUrl = userDet.profileUrl;
+    newMessage.dataValues.status = "sent";
 
-    // Sending a message means the sender has read everything so far
-    await ChatMember.update(
-      { lastReadAt: new Date() },
-      { where: { chatID: chat.chatID, userID: senderID } }
-    );
-
-    const payload = { newMessage };
+    // Replying means I have read everything so far (their ticks turn blue)
+    await markRead(req.io, chat.chatID, senderID);
 
     // Live update for anyone with this chat open
-    req.io.to(chat.chatID).emit("new_message", payload);
+    req.io.to(chat.chatID).emit("new_message", { newMessage });
 
     // Live update of every member's chat list, even if the chat isn't open
     const members = await ChatMember.findAll({
@@ -140,6 +218,28 @@ export const sendMessage = async (req, res) => {
       req.io.to(`user:${m.userID}`).emit("chat_updated", chatUpdate);
     });
 
+    // Delivered = a device of the recipient is connected right now
+    // (rooms.has works on a single server; a cluster would need fetchSockets)
+    const onlineRecipients = members
+      .map((m) => m.userID)
+      .filter((id) => id !== senderID)
+      .filter((id) => req.io.sockets.adapter.rooms.has(`user:${id}`));
+
+    if (onlineRecipients.length > 0) {
+      const deliveredAt = new Date();
+
+      await ChatMember.update(
+        { lastDeliveredAt: deliveredAt },
+        { where: { chatID: chat.chatID, userID: { [Op.in]: onlineRecipients } } }
+      );
+
+      req.io.to(`user:${senderID}`).emit("messages_delivered", {
+        chatID: chat.chatID,
+        userID: onlineRecipients[0],
+        at: deliveredAt.toISOString(),
+      });
+    }
+
     res.status(201).json({
       message: "Message sent successfully",
       data: newMessage
@@ -151,6 +251,8 @@ export const sendMessage = async (req, res) => {
   }
 };
 
+// ---------- Chat list ----------
+
 export const getUserChats = async (req, res) => {
   const userID = req.user.userID;
 
@@ -160,7 +262,7 @@ export const getUserChats = async (req, res) => {
         {
           model: ChatMember,
           as: "ChatMembers",
-          attributes: ["memberID", "userID", "lastReadAt", "clearedAt"],
+          attributes: ["memberID", "userID", "lastReadAt", "lastDeliveredAt", "clearedAt"],
           include: [
             {
               model: User,
@@ -182,6 +284,7 @@ export const getUserChats = async (req, res) => {
     const interim = (await Promise.all(chats.map(async (chat) => {
       const receiver = chat.ChatMembers.find(m => m.userID !== userID);
       const me = chat.ChatMembers.find(m => m.userID === userID);
+      const others = chat.ChatMembers.filter(m => m.userID !== userID);
       const clearedAt = me?.clearedAt || null;
 
       // Only messages newer than when I deleted the chat (if I did)
@@ -231,6 +334,11 @@ export const getUserChats = async (req, res) => {
         lastSeen: receiverLastSeen ? new Date(receiverLastSeen).toISOString() : null,
         message: lastMessage ? lastMessage.messageContent : "",
         lastMessageTime: lastMessageDate ? new Date(lastMessageDate).toISOString() : null,
+        // Tick status, only when the last message is MINE (otherwise null = no tick)
+        lastMessageStatus:
+          lastMessage && lastMessage.senderID === userID
+            ? messageStatus(lastMessage, userID, others)
+            : null,
         unreadCount,
         __sortTime: lastMessageDate
           ? new Date(lastMessageDate).getTime()
@@ -254,6 +362,8 @@ export const getUserChats = async (req, res) => {
   }
 };
 
+// ---------- Messages ----------
+
 export const getChatMessages = async (req, res) => {
   try {
     const { chatID } = req.params;
@@ -267,11 +377,13 @@ export const getChatMessages = async (req, res) => {
       return res.status(403).json({ success: false, message: "Access denied" });
     }
 
-    // Opening the chat marks everything as read
-    await ChatMember.update(
-      { lastReadAt: new Date() },
-      { where: { chatID, userID } }
-    );
+    // Opening the chat marks everything as read (and tells the sender)
+    await markRead(req.io, chatID, userID);
+
+    const others = await ChatMember.findAll({
+      where: { chatID, userID: { [Op.ne]: userID } },
+      attributes: ["userID", "lastReadAt", "lastDeliveredAt"],
+    });
 
     const messages = await ChatMessage.findAll({
       where: {
@@ -296,7 +408,8 @@ export const getChatMessages = async (req, res) => {
       senderID: msg.senderID,
       profileUrl: msg.user_tb.profileUrl,
       senderName: `${msg.user_tb.fname} ${msg.user_tb.sname}`,
-      createdAt: msg.createdAt
+      createdAt: msg.createdAt,
+      status: messageStatus(msg, userID, others)
     }));
 
     res.json({
@@ -311,20 +424,17 @@ export const getChatMessages = async (req, res) => {
   }
 };
 
-// Call this when a new message arrives while the user has the chat open
 export const markChatRead = async (req, res) => {
   try {
     const { chatID } = req.params;
     const userID = req.user.userID;
 
-    const [updated] = await ChatMember.update(
-      { lastReadAt: new Date() },
-      { where: { chatID, userID } }
-    );
-
-    if (!updated) {
+    const membership = await ChatMember.findOne({ where: { chatID, userID } });
+    if (!membership) {
       return res.status(403).json({ success: false, message: "Access denied" });
     }
+
+    await markRead(req.io, chatID, userID);
 
     res.json({ success: true });
   } catch (err) {
@@ -333,7 +443,9 @@ export const markChatRead = async (req, res) => {
   }
 };
 
-// Delete a chat for ME only. The other person keeps their copy.
+// ---------- Delete ----------
+
+
 export const deleteChat = async (req, res) => {
   try {
     const { chatID } = req.params;
@@ -356,7 +468,6 @@ export const deleteChat = async (req, res) => {
   }
 };
 
-// Delete one of MY messages for everyone in the chat.
 export const deleteMessage = async (req, res) => {
   try {
     const { messageID } = req.params;
@@ -384,7 +495,7 @@ export const deleteMessage = async (req, res) => {
     const chatID = message.chatID;
     await message.destroy();
 
-    // Tell every member's devices, so open screens and chat lists update live
+ 
     const members = await ChatMember.findAll({
       where: { chatID },
       attributes: ["userID"],
