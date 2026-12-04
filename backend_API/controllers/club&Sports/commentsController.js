@@ -53,7 +53,7 @@ export const getComments = async (req, res) => {
       order: [["createdAt", "ASC"]],
     });
 
-    // No comments yet is not an error
+   
     return res.status(200).json({
       comments,
       count: comments.length,
@@ -67,7 +67,7 @@ export const getComments = async (req, res) => {
   }
 };
 
-// The comment's author, or the author of the post it's on, can delete it
+
 export const deleteComment = async (req, res) => {
   const { id } = req.params;
   const userID = req.user.userID;
