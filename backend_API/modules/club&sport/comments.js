@@ -25,5 +25,9 @@ export const Comments = sequelize.define('comments_tb', {
             model: User,
             key: "userID"
         }
+    },
+    createdAt: {
+        type: DataTypes.DATE,
+        defaultValue: DataTypes.NOW
     }
 });
