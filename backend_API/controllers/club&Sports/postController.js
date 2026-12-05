@@ -103,7 +103,7 @@ export const getPosts = async (req, res) => {
           ],
         },
       ],
-      order: [["createdAt", "DESC"]],
+      order: [[Posts, "date", "DESC"]],
     });
 
     const postIDs = rows.map((r) => r.postID);
