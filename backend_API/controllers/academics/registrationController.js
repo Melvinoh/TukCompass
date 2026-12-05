@@ -5,7 +5,7 @@ import {Course} from "../../modules/Acdemics/course.js"
 import {Class} from "../../modules/Acdemics/class.js"
 import {Department} from "../../modules/Acdemics/department.js"
 import { Lecturer } from "../../modules/Acdemics/lecturers.js"
-import bcrypt from "bcrypt"
+import bcrypt from "bcryptjs"
 import fs from "fs/promises"
 import { cloudinary } from "../../config/cloudinary.js"
 
