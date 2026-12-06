@@ -7,68 +7,201 @@ import {Department} from "../../modules/Acdemics/department.js"
 import { Lecturer } from "../../modules/Acdemics/lecturers.js"
 import bcrypt from "bcryptjs"
 import fs from "fs/promises"
+import { timingSafeEqual } from "node:crypto";
+
 import { cloudinary } from "../../config/cloudinary.js"
 
-export const userRegistration = async (req, res) =>{
 
-    const t =  await sequelize.transaction();
+export const userRegistration = async (req, res) => {
     try {
-        const{ fname, sname, email, userID,  role, courseName, enrolmentYear, password,departmentName}= req.body
-        const salt = bcrypt.genSaltSync(10);
-        const hashPassword = bcrypt.hashSync(password, salt);
-        const newUser = await User.create({
-            userID, 
+        const {
             fname,
             sname,
             email,
-            password: hashPassword,
+            userID,
             role,
-         }, {transaction: t })
+            courseName,
+            enrolmentYear,
+            password,
+            departmentName,
+            adminInviteCode
+        } = req.body;
 
-        if (role === 'student') {
+        
+        const normalizedRole = String(role || "").trim().toLowerCase();
 
-            const course = await Course.findOne({where:{courseName},transaction: t})
 
-            if(!course){
-                res.status(404).json({message:"course not found"})
+        if (!fname || !sname || !email || !userID || !password) {
+            return res.status(400).json({
+                message: "Please provide all required registration details"
+            });
+        }
+
+        if (!["admin", "student", "lecturer"].includes(normalizedRole)) {
+            return res.status(400).json({
+                message: "Invalid user role"
+            });
+        }
+
+        if (normalizedRole === "admin") {
+            const configuredCode = process.env.ADMIN_INVITE_CODE;
+
+            if (!configuredCode) {
+                return res.status(503).json({
+                    message: "Admin registration is not configured"
+                });
             }
-            const classRec = await Class.findOne({
-                where:{
-                    courseID: course.courseID,
-                    enrolmentYear:enrolmentYear
-                },
+
+            const expected = Buffer.from(configuredCode);
+            const supplied = Buffer.from(String(adminInviteCode || ""));
+
+            const validCode =
+                expected.length === supplied.length &&
+                timingSafeEqual(expected, supplied);
+
+            if (!validCode) {
+                return res.status(403).json({
+                    message: "Invalid admin invitation code"
+                });
+            }
+        }
+
+        // Validate student-specific details
+        // Validate student-specific details
+        // Validate student-specific detai
+
+        // Validate student-specific details
+          if (normalizedRole === "student") {
+              if (!courseName || !enrolmentYear) {
+                  return res.status(400).json({
+                      message: "Course and enrolment year are required"
+                  });
+              }
+          
+              const yearValidation = validateEnrolmentYear(enrolmentYear);
+          
+              if (!yearValidation.valid) {
+                  return res.status(400).json({
+                      message: yearValidation.message
+                  });
+              }
+          }
+ 
+
+        // Validate lecturer-specific details
+        if (normalizedRole === "lecturer" && !departmentName) {
+            return res.status(400).json({
+                message: "Department is required for lecturer registration"
+            });
+        }
+
+        const t = await sequelize.transaction();
+
+        try {
+            // Check role-specific records before creating the user
+            let course = null;
+            let classRec = null;
+            let department = null;
+
+            if (normalizedRole === "student") {
+                course = await Course.findOne({
+                    where: { courseName },
+                    transaction: t
+                });
+
+                if (!course) {
+                    const error = new Error("Course not found");
+                    error.statusCode = 404;
+                    throw error;
+                }
+
+                classRec = await Class.findOne({
+                    where: {
+                        courseID: course.courseID,
+                        enrolmentYear
+                    },
+                    transaction: t
+                });
+
+                if (!classRec) {
+                    const error = new Error("Could not find the student's class");
+                    error.statusCode = 404;
+                    throw error;
+                }
+            }
+
+            if (normalizedRole === "lecturer") {
+                department = await Department.findOne({
+                    where: { departmentName },
+                    transaction: t
+                });
+
+                if (!department) {
+                    const error = new Error("Department not found");
+                    error.statusCode = 404;
+                    throw error;
+                }
+            }
+
+            // Hash password
+            const salt = bcrypt.genSaltSync(10);
+            const hashPassword = bcrypt.hashSync(password, salt);
+
+            // Create the main user record
+            const newUser = await User.create({
+                userID,
+                fname,
+                sname,
+                email,
+                password: hashPassword,
+                role: normalizedRole
+            }, {
                 transaction: t
             });
-            if(!classRec){
-                res.status(404).json({message:"could not add details"})
-            }
-    
-            const newStudent = await Student.create({
-                studentID : userID,
-                courseID: course.courseID,
-                classID: classRec.classID
-            },{transaction : t})
-            
-        }else if (role === 'lecturer') {
 
-            const department = await Department.findOne({where:{departmentName},transaction: t})
-            if(!department){
-                res.status(404).json({message:"department not found"})
+            // Create student record when applicable
+            if (normalizedRole === "student") {
+                await Student.create({
+                    studentID: userID,
+                    courseID: course.courseID,
+                    classID: classRec.classID
+                }, {
+                    transaction: t
+                });
             }
-            const lecturer = await Lecturer.create({
-                lecturerID: userID,
-                departmentID: department.departmentID
-            }, {transaction:t})
+
+            // Create lecturer record when applicable
+            if (normalizedRole === "lecturer") {
+                await Lecturer.create({
+                    lecturerID: userID,
+                    departmentID: department.departmentID
+                }, {
+                    transaction: t
+                });
+            }
+
+            await t.commit();
+
+            return res.status(201).json({
+                message: "User registered successfully",
+                user: newUser
+            });
+
+        } catch (error) {
+            await t.rollback();
+            throw error;
         }
-        await t.commit()
-        res.status(201).json({message: " user registered succefully" , user: newUser})
 
     } catch (err) {
-        await t.rollback()
-        res.status(500).json({error :"request failed", message: err.message})
-        
+        console.error("Registration error:", err);
+
+        return res.status(err.statusCode || 500).json({
+            error: "Registration failed",
+            message: err.message
+        });
     }
-}
+};
+
 
 export const updateUser = async (req, res) =>{
     const { fname, lname, email, mobile } = req.body;
@@ -165,4 +298,29 @@ export const getContacts = async (req, res) => {
     return res.status(500).json({ error: 'Server error' });
   }
 };
+// Validate student enrolment year
+const validateEnrolmentYear = (enrolmentYear) => {
+  
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth() + 1;
 
+    // September is the enrolment cutoff
+    const latestAllowedYear = currentMonth >= 9 ? currentYear : currentYear - 1;
+    const year = Number(enrolmentYear);
+
+    if (
+        !Number.isInteger(year) ||
+        year < 1900 ||
+        year > latestAllowedYear
+    ) {
+        return {
+            valid: false,
+            message: 'Invalid enrolment year'
+        };
+    }
+    return {
+        valid: true,
+        message: "Valid enrolment year"
+    };
+};
