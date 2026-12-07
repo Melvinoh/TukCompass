@@ -1,9 +1,17 @@
-import express from 'express';
-import { addDepartment } from '../../controllers/academics/departmentContoller.js';
+import express from "express";
+import { addDepartment } from "../../controllers/academics/departmentContoller.js";
+import {
+    authenticate,
+    authorizeRoles
+} from "../../middlewares/Authenticate.js";
 
 const router = express.Router();
 
-router.post('/addDepartment', addDepartment);
+router.post(
+    "/addDepartment",
+    authenticate,
+    authorizeRoles("admin"),
+    addDepartment
+);
 
 export default router;
-// This code defines an Express router for handling department-related routes.

@@ -1,19 +1,22 @@
-import {sequelize} from "../../config/sequelizeDB.js"
-import {User} from "../Users.js"
-import{DataTypes}from "sequelize"
-export const Faculty = sequelize.define('faculty_tb', {
-    facultyID :{
+import { sequelize } from "../../config/sequelizeDB.js";
+import { User } from "../Users.js";
+import { DataTypes } from "sequelize";
+
+export const Faculty = sequelize.define("faculty_tb", {
+    facultyID: {
         type: DataTypes.STRING(30),
-        primaryKey: true,
+        primaryKey: true
     },
-    facultyName:{
-        type: DataTypes.STRING(50),
+
+    facultyName: {
+        type: DataTypes.STRING(50)
     },
-    deanID:{
+
+    deanID: {
         type: DataTypes.STRING(30),
-        refernces:{
+        references: {
             model: User,
-            key: 'userID'
+            key: "userID"
         }
     }
 });

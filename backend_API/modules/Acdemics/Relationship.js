@@ -19,7 +19,7 @@ import {ScheduleCourse} from "./scheduleCourse.js"
 
 // Define relationships between models
 
-Faculty.hasMany(School, {foreignKey :' facultyID', onDelete:"CASCADE", hooks:true})
+Faculty.hasMany(School, {foreignKey :'facultyID', onDelete:"CASCADE", hooks:true})
 School.belongsTo(Faculty, { foreignKey: 'facultyID' })
 
 School.hasMany(Department, { foreignKey: 'schoolID', onDelete:"CASCADE", hooks:true })

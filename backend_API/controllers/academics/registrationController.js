@@ -1,16 +1,62 @@
-import { User } from "../../modules/Users.js"
-import {sequelize} from "../../config/sequelizeDB.js"
-import {Student} from "../../modules/Acdemics/students.js"
-import {Course} from "../../modules/Acdemics/course.js"
-import {Class} from "../../modules/Acdemics/class.js"
-import {Department} from "../../modules/Acdemics/department.js"
-import { Lecturer } from "../../modules/Acdemics/lecturers.js"
-import bcrypt from "bcryptjs"
-import fs from "fs/promises"
+import { User } from "../../modules/Users.js";
+import { sequelize } from "../../config/sequelizeDB.js";
+import { Student } from "../../modules/Acdemics/students.js";
+import { Course } from "../../modules/Acdemics/course.js";
+import { Class } from "../../modules/Acdemics/class.js";
+import { Department } from "../../modules/Acdemics/department.js";
+import { Lecturer } from "../../modules/Acdemics/lecturers.js";
+
+import bcrypt from "bcryptjs";
+import fs from "fs/promises";
 import { timingSafeEqual } from "node:crypto";
 
-import { cloudinary } from "../../config/cloudinary.js"
+import { cloudinary } from "../../config/cloudinary.js";
 
+
+// id validatio
+const validateUserID = (userID, role, enrolmentYear) => {
+    const normalizedID = String(userID || "").trim().toUpperCase();
+
+    const patterns = {
+        student: /^S[A-Z]{3}\/\d{5}\/\d{4}$/,
+        admin: /^A[A-Z]{3}\/\d{5}$/,
+        lecturer: /^L[A-Z]{3}\/\d{5}$/
+    };
+
+    const pattern = patterns[role];
+
+    if (!pattern || !pattern.test(normalizedID)) {
+        const messages = {
+            student: "Invalid student registration number. Expected format: SCCI/00573/2021",
+            admin: "Invalid admin ID. Expected format: ACCI/00045",
+            lecturer: "Invalid lecturer ID. Expected format: LCCI/00086"
+        };
+
+        return {
+            valid: false,
+            message: messages[role] || "Invalid user ID format"
+        };
+    }
+
+    if (role === "student") {
+        const idYear = normalizedID.split("/")[2];
+
+        if (idYear !== String(enrolmentYear || "").trim()) {
+            return {
+                valid: false,
+                message: "The year in your registration number must match your enrolment year"
+            };
+        }
+    }
+
+    return {
+        valid: true,
+        userID: normalizedID
+    };
+};
+
+
+// registrion
 
 export const userRegistration = async (req, res) => {
     try {
@@ -27,9 +73,7 @@ export const userRegistration = async (req, res) => {
             adminInviteCode
         } = req.body;
 
-        
         const normalizedRole = String(role || "").trim().toLowerCase();
-
 
         if (!fname || !sname || !email || !userID || !password) {
             return res.status(400).json({
@@ -42,6 +86,23 @@ export const userRegistration = async (req, res) => {
                 message: "Invalid user role"
             });
         }
+
+        // Validate registration number / user ID
+        const idValidation = validateUserID(
+            userID,
+            normalizedRole,
+            enrolmentYear
+        );
+
+        if (!idValidation.valid) {
+            return res.status(400).json({
+                message: idValidation.message
+            });
+        }
+
+    
+        const normalizedUserID = idValidation.userID;
+
 
         if (normalizedRole === "admin") {
             const configuredCode = process.env.ADMIN_INVITE_CODE;
@@ -66,43 +127,40 @@ export const userRegistration = async (req, res) => {
             }
         }
 
-        // Validate student-specific details
-        // Validate student-specific details
-        // Validate student-specific detai
 
-        // Validate student-specific details
-          if (normalizedRole === "student") {
-              if (!courseName || !enrolmentYear) {
-                  return res.status(400).json({
-                      message: "Course and enrolment year are required"
-                  });
-              }
-          
-              const yearValidation = validateEnrolmentYear(enrolmentYear);
-          
-              if (!yearValidation.valid) {
-                  return res.status(400).json({
-                      message: yearValidation.message
-                  });
-              }
-          }
- 
+        if (normalizedRole === "student") {
+            if (!courseName || !enrolmentYear) {
+                return res.status(400).json({
+                    message: "Course and enrolment year are required"
+                });
+            }
 
-        // Validate lecturer-specific details
+            const yearValidation = validateEnrolmentYear(enrolmentYear);
+
+            if (!yearValidation.valid) {
+                return res.status(400).json({
+                    message: yearValidation.message
+                });
+            }
+        }
+
+
         if (normalizedRole === "lecturer" && !departmentName) {
             return res.status(400).json({
                 message: "Department is required for lecturer registration"
             });
         }
 
+
         const t = await sequelize.transaction();
 
         try {
-            // Check role-specific records before creating the user
             let course = null;
             let classRec = null;
             let department = null;
 
+
+            // Find student's course and class
             if (normalizedRole === "student") {
                 course = await Course.findOne({
                     where: { courseName },
@@ -130,6 +188,8 @@ export const userRegistration = async (req, res) => {
                 }
             }
 
+
+            // Find lecturer's department
             if (normalizedRole === "lecturer") {
                 department = await Department.findOne({
                     where: { departmentName },
@@ -143,13 +203,11 @@ export const userRegistration = async (req, res) => {
                 }
             }
 
-            // Hash password
-            const salt = bcrypt.genSaltSync(10);
-            const hashPassword = bcrypt.hashSync(password, salt);
 
-            // Create the main user record
+
+          
             const newUser = await User.create({
-                userID,
+                userID: normalizedUserID,
                 fname,
                 sname,
                 email,
@@ -159,10 +217,10 @@ export const userRegistration = async (req, res) => {
                 transaction: t
             });
 
-            // Create student record when applicable
+
             if (normalizedRole === "student") {
                 await Student.create({
-                    studentID: userID,
+                    studentID: normalizedUserID,
                     courseID: course.courseID,
                     classID: classRec.classID
                 }, {
@@ -170,15 +228,16 @@ export const userRegistration = async (req, res) => {
                 });
             }
 
-            // Create lecturer record when applicable
+
             if (normalizedRole === "lecturer") {
                 await Lecturer.create({
-                    lecturerID: userID,
+                    lecturerID: normalizedUserID,
                     departmentID: department.departmentID
                 }, {
                     transaction: t
                 });
             }
+
 
             await t.commit();
 
@@ -203,17 +262,19 @@ export const userRegistration = async (req, res) => {
 };
 
 
-export const updateUser = async (req, res) =>{
+
+
+export const updateUser = async (req, res) => {
     const { fname, lname, email, mobile } = req.body;
-
-    const {userID} = req.user;
-
+    const { userID } = req.user;
     const file = req.file;
-    if(!file){
-        res.status(400).json({
-            message:"no file uploaded"
-        })
+
+    if (!file) {
+        return res.status(400).json({
+            message: "No file uploaded"
+        });
     }
+
     try {
         const profileUrl = await cloudinary.uploader.upload(file.path, {
             resource_type: "image",
@@ -222,14 +283,18 @@ export const updateUser = async (req, res) =>{
                 .split(".")[0]
                 .replace(/\s+/g, "_")
                 .replace(/[^a-zA-Z0-9_-]/g, "")
-        })
+        });
 
-        await fs.unlink(file.path)
+        await fs.unlink(file.path);
 
-        const user = await User.findOne({ where: { userID } });
+        const user = await User.findOne({
+            where: { userID }
+        });
 
         if (!user) {
-            return res.status(404).json({ message: "User not found" });
+            return res.status(404).json({
+                message: "User not found"
+            });
         }
 
         user.fname = fname || user.fname;
@@ -240,73 +305,103 @@ export const updateUser = async (req, res) =>{
 
         await user.save();
 
-        res.status(200).json({ message: "User updated successfully", user });
+        return res.status(200).json({
+            message: "User updated successfully",
+            user
+        });
+
     } catch (error) {
         console.error(error);
-        res.status(500).json({ message: "An error occurred while updating the user", error: error.message });
-    }
 
-}
+        return res.status(500).json({
+            message: "An error occurred while updating the user",
+            error: error.message
+        });
+    }
+};
 
 
 export const getContacts = async (req, res) => {
-  try {
-    const userID = req.user.userID; // from auth middleware
-    console.log("Fetching contacts for userID:", userID);
+    try {
+        const userID = req.user.userID;
 
-    // 1. Find logged in student with course + course.department
-    const student = await Student.findOne({
-      where: { studentID: userID },
-      include: {
-        model: Course,
-        attributes: ['courseID', 'courseName', 'departmentID']
-      }
-    });
+        console.log("Fetching contacts for userID:", userID);
 
-    if (!student) {
-      return res.status(404).json({ message: 'Student not found' });
+        // Find logged-in student with course
+        const student = await Student.findOne({
+            where: { studentID: userID },
+            include: {
+                model: Course,
+                attributes: ["courseID", "courseName", "departmentID"]
+            }
+        });
+
+        if (!student) {
+            return res.status(404).json({
+                message: "Student not found"
+            });
+        }
+
+        const { courseID, departmentID } = student.course_tb;
+
+        // Find classmates
+        const classmates = await Student.findAll({
+            where: { courseID },
+            include: {
+                model: User,
+                attributes: [
+                    "userID",
+                    "fname",
+                    "sname",
+                    "email",
+                    "mobile",
+                    "profileUrl"
+                ]
+            }
+        });
+
+        // Find lecturers in same department
+        const lecturers = await Lecturer.findAll({
+            where: { departmentID },
+            include: {
+                model: User,
+                attributes: [
+                    "userID",
+                    "fname",
+                    "sname",
+                    "email",
+                    "mobile",
+                    "profileUrl"
+                ]
+            }
+        });
+
+        return res.json({
+            course: student.course_tb.courseName,
+            classmates: classmates.map(c => c.user_tb),
+            lecturers: lecturers.map(l => l.user_tb)
+        });
+
+    } catch (err) {
+        console.error(err);
+
+        return res.status(500).json({
+            error: "Server error"
+        });
     }
-
-    const { courseID, departmentID } = student.course_tb; // sequelize alias
-
-    // 2. Find classmates (other users in same course)
-    const classmates = await Student.findAll({
-      where: { courseID },
-      include: {
-        model: User,
-        attributes: ['userID', 'fname', 'sname', 'email', 'mobile', 'profileUrl']
-      }
-    });
-
-    // 3. Find lecturers in same department
-    const lecturers = await Lecturer.findAll({
-      where: { departmentID },
-      include: {
-        model: User,
-        attributes: ['userID', 'fname', 'sname', 'email', 'mobile', 'profileUrl']
-      }
-    });
-
-    return res.json({
-      course: student.course_tb.courseName,
-      classmates: classmates.map(c => c.user_tb), // return clean users
-      lecturers: lecturers.map(l => l.user_tb)
-    });
-
-  } catch (err) {
-    console.error(err);
-    return res.status(500).json({ error: 'Server error' });
-  }
 };
-// Validate student enrolment year
+
+//Validate enrolment year
+
 const validateEnrolmentYear = (enrolmentYear) => {
-  
     const now = new Date();
     const currentYear = now.getFullYear();
     const currentMonth = now.getMonth() + 1;
 
-    // September is the enrolment cutoff
-    const latestAllowedYear = currentMonth >= 9 ? currentYear : currentYear - 1;
+
+    const latestAllowedYear =
+        currentMonth >= 9 ? currentYear : currentYear - 1;
+
     const year = Number(enrolmentYear);
 
     if (
@@ -316,9 +411,10 @@ const validateEnrolmentYear = (enrolmentYear) => {
     ) {
         return {
             valid: false,
-            message: 'Invalid enrolment year'
+            message: "Invalid enrolment year"
         };
     }
+
     return {
         valid: true,
         message: "Valid enrolment year"
