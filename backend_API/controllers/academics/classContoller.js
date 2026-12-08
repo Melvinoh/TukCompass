@@ -3,40 +3,11 @@ import { Course } from "../../modules/Acdemics/course.js";
 import { sequelize } from "../../config/sequelizeDB.js";
 import { QueryTypes, Op } from "sequelize";
 
-const getYearSemister = (enrolmentYear) => {
-    const date = new Date();
-    const currentYear = date.getFullYear();
-    const currentMonth = date.getMonth() + 1;
+import {
+    getYearSemister
+} from "../../middlwares/academicProgression.js";
 
-    const startYear = currentMonth >= 9
-        ? currentYear + 1
-        : currentYear - 1;
 
-    const endYear = startYear + 1;
-    const academicYear = `${startYear}/${endYear}`;
-
-    let semester = null;
-
-    if (currentMonth >= 9 && currentMonth <= 12) {
-        semester = 1;
-    } else if (currentMonth >= 1 && currentMonth <= 4) {
-        semester = 2;
-    } else {
-        semester = 3;
-    }
-
-    const currentStudyYear = semester === 1
-        ? currentYear - enrolmentYear + 1
-        : currentYear - enrolmentYear;
-
-    return {
-        Year: Math.max(currentStudyYear, 1),
-        semister: semester,
-        academicYear
-    };
-};
-
-// CREATE CLASS
 export const addClass = async (req, res) => {
     const {
         classID,
@@ -73,16 +44,24 @@ export const addClass = async (req, res) => {
     }
 
     try {
-        const calendar = getYearSemister(Number(enrolmentYear));
+        // Calculate the current academic progression.
+        const calendar = getYearSemister(
+            Number(enrolmentYear),
+            completionYear ? Number(completionYear) : null
+        );
 
         const newClass = await Class.create({
             classID: classID.trim().toUpperCase(),
             courseID: courseID.trim().toUpperCase(),
+
             classRep: classRep?.trim() || null,
+
             enrolmentYear: Number(enrolmentYear),
+
             completionYear: completionYear
                 ? Number(completionYear)
                 : null,
+
             currentYear: calendar.Year,
             currentSem: calendar.semister,
             academicYear: calendar.academicYear
@@ -108,7 +87,8 @@ export const addClass = async (req, res) => {
     }
 };
 
-// LIST CLASSES
+
+
 export const getClasses = async (req, res) => {
     try {
         const limit = Math.min(
@@ -132,15 +112,17 @@ export const getClasses = async (req, res) => {
         }
 
         if (req.query.search?.trim()) {
+            const search = req.query.search.trim();
+
             where[Op.or] = [
                 {
                     classID: {
-                        [Op.like]: `%${req.query.search.trim()}%`
+                        [Op.like]: `%${search}%`
                     }
                 },
                 {
                     courseID: {
-                        [Op.like]: `%${req.query.search.trim()}%`
+                        [Op.like]: `%${search}%`
                     }
                 }
             ];
@@ -148,18 +130,22 @@ export const getClasses = async (req, res) => {
 
         const result = await Class.findAndCountAll({
             where,
+
             include: [{
                 model: Course,
                 required: false
             }],
+
             limit,
             offset,
+
             order: [["classID", "ASC"]]
         });
 
         return res.status(200).json({
             success: true,
             data: result.rows,
+
             pagination: {
                 total: result.count,
                 limit,
@@ -179,15 +165,18 @@ export const getClasses = async (req, res) => {
     }
 };
 
-// GET ONE CLASS
+
 export const getClass = async (req, res) => {
     try {
-        const classData = await Class.findByPk(req.params.classID, {
-            include: [{
-                model: Course,
-                required: false
-            }]
-        });
+        const classData = await Class.findByPk(
+            req.params.classID,
+            {
+                include: [{
+                    model: Course,
+                    required: false
+                }]
+            }
+        );
 
         if (!classData) {
             return res.status(404).json({
@@ -196,7 +185,7 @@ export const getClass = async (req, res) => {
             });
         }
 
-        return res.json({
+        return res.status(200).json({
             success: true,
             data: classData
         });
@@ -206,12 +195,13 @@ export const getClass = async (req, res) => {
 
         return res.status(500).json({
             success: false,
-            message: "Failed to retrieve class."
+            message: "Failed to retrieve class.",
+            error: error.message
         });
     }
 };
 
-// UPDATE CLASS
+
 export const updateClass = async (req, res) => {
     const {
         courseID,
@@ -233,7 +223,9 @@ export const updateClass = async (req, res) => {
     }
 
     try {
-        const classData = await Class.findByPk(req.params.classID);
+        const classData = await Class.findByPk(
+            req.params.classID
+        );
 
         if (!classData) {
             return res.status(404).json({
@@ -244,8 +236,12 @@ export const updateClass = async (req, res) => {
 
         const changes = {};
 
+        // Update course.
         if (courseID !== undefined) {
-            if (typeof courseID !== "string" || !courseID.trim()) {
+            if (
+                typeof courseID !== "string" ||
+                !courseID.trim()
+            ) {
                 return res.status(400).json({
                     success: false,
                     message: "A valid course ID is required."
@@ -255,10 +251,22 @@ export const updateClass = async (req, res) => {
             changes.courseID = courseID.trim().toUpperCase();
         }
 
+        // Update class representative.
         if (classRep !== undefined) {
+            if (
+                classRep !== null &&
+                typeof classRep !== "string"
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid class representative."
+                });
+            }
+
             changes.classRep = classRep?.trim() || null;
         }
 
+        // Determine the enrolment year to use.
         const newEnrolmentYear = enrolmentYear !== undefined
             ? Number(enrolmentYear)
             : Number(classData.enrolmentYear);
@@ -277,36 +285,53 @@ export const updateClass = async (req, res) => {
         }
 
         if (enrolmentYear !== undefined) {
-            const calendar = getYearSemister(newEnrolmentYear);
-
             changes.enrolmentYear = newEnrolmentYear;
+        }
+
+        // Determine the completion year to use.
+        const newCompletionYear = completionYear !== undefined
+            ? completionYear === null
+                ? null
+                : Number(completionYear)
+            : classData.completionYear;
+
+        if (
+            completionYear !== undefined &&
+            completionYear !== null &&
+            (
+                !Number.isInteger(newCompletionYear) ||
+                newCompletionYear < newEnrolmentYear
+            )
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid completion year. It cannot be earlier than the enrolment year."
+            });
+        }
+
+        if (completionYear !== undefined) {
+            changes.completionYear = newCompletionYear;
+        }
+
+        // Recalculate academic progression whenever
+        // enrolmentYear or completionYear changes.
+        if (
+            enrolmentYear !== undefined ||
+            completionYear !== undefined
+        ) {
+            const calendar = getYearSemister(
+                newEnrolmentYear,
+                newCompletionYear
+            );
+
             changes.currentYear = calendar.Year;
             changes.currentSem = calendar.semister;
             changes.academicYear = calendar.academicYear;
         }
 
-        if (completionYear !== undefined) {
-            if (
-                completionYear !== null &&
-                (
-                    !Number.isInteger(Number(completionYear)) ||
-                    Number(completionYear) < newEnrolmentYear
-                )
-            ) {
-                return res.status(400).json({
-                    success: false,
-                    message: "Invalid completion year."
-                });
-            }
-
-            changes.completionYear = completionYear === null
-                ? null
-                : Number(completionYear);
-        }
-
         await classData.update(changes);
 
-        return res.json({
+        return res.status(200).json({
             success: true,
             message: "Class updated successfully.",
             data: classData
@@ -325,10 +350,12 @@ export const updateClass = async (req, res) => {
     }
 };
 
-// DELETE CLASS
+
 export const deleteClass = async (req, res) => {
     try {
-        const classData = await Class.findByPk(req.params.classID);
+        const classData = await Class.findByPk(
+            req.params.classID
+        );
 
         if (!classData) {
             return res.status(404).json({
@@ -337,30 +364,38 @@ export const deleteClass = async (req, res) => {
             });
         }
 
-        // Check for students without changing the existing Student model.
+        // Check whether students are still assigned
+        // to this class before allowing deletion.
         const studentRecords = await sequelize.query(
-            "SELECT COUNT(*) AS total FROM students_tb WHERE classID = :classID",
+            `SELECT COUNT(*) AS total
+             FROM students_tb
+             WHERE classID = :classID`,
             {
                 replacements: {
                     classID: classData.classID
                 },
+
                 type: QueryTypes.SELECT
             }
         );
 
-        const studentCount = Number(studentRecords[0].total);
+        const studentCount = Number(
+            studentRecords[0].total
+        );
 
         if (studentCount > 0) {
             return res.status(409).json({
                 success: false,
+
                 message: "This class has registered students. Reassign them before deleting the class.",
+
                 linkedStudents: studentCount
             });
         }
 
         await classData.destroy();
 
-        return res.json({
+        return res.status(200).json({
             success: true,
             message: "Class deleted successfully."
         });
@@ -370,7 +405,9 @@ export const deleteClass = async (req, res) => {
 
         return res.status(409).json({
             success: false,
+
             message: "Could not delete class. It may still be referenced by other records.",
+
             error: error.message
         });
     }

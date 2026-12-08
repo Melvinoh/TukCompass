@@ -4,7 +4,7 @@ import http from "http";
 import { Op } from "sequelize";
 import jwt from 'jsonwebtoken';
 import { attachSocketIO } from "./middlewares/socket.js"
-
+import {startClassAcademicProgressScheduler} from "./middlewares/academicProgression.js";
 import "./modules/Acdemics/Relationship.js";
 import "./modules/club&sport/relationships.js"
 import "./modules/chats/chatRelationships.js";
@@ -217,5 +217,6 @@ app.use("/api/announcment", annoncmentRoutes);
 app.use("/api/chats", chatRoutes);
 
 server.listen(3000, "0.0.0.0", () => {
-  console.log('Server running on port 3000');
+    console.log("Server running on port 3000");
+    startClassAcademicProgressScheduler();
 });
