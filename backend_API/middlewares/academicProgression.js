@@ -1,86 +1,115 @@
 import { Class } from "../modules/Acdemics/class.js";
 
-// Always calculate dates using Nairobi time.
-export const getYearSemister = (
-    enrolmentYear,
-    completionYear = null,
-    date = new Date()
-) => {
+
+const getNairobiDateParts = (date = new Date()) => {
     const parts = new Intl.DateTimeFormat("en-GB", {
         timeZone: "Africa/Nairobi",
         year: "numeric",
         month: "2-digit"
     }).formatToParts(date);
 
-    const currentYear = Number(
-        parts.find(part => part.type === "year").value
-    );
-
-    const currentMonth = Number(
-        parts.find(part => part.type === "month").value
-    );
-
-    // Three semesters:
-    // September–December = 1
-    // January–April = 2
-    // May–August = 3
-    let semester;
-
-    if (currentMonth >= 9) {
-        semester = 1;
-    } else if (currentMonth <= 4) {
-        semester = 2;
-    } else {
-        semester = 3;
-    }
-
-    // Academic year runs from September to August.
-    const academicStartYear = currentMonth >= 9
-        ? currentYear
-        : currentYear - 1;
-
-    const academicYear =
-        `${academicStartYear}/${academicStartYear + 1}`;
-
-    // A new study year begins every September.
-    let studyYear = currentYear - Number(enrolmentYear);
-
-    if (currentMonth >= 9) {
-        studyYear += 1;
-    }
-
-    studyYear = Math.max(studyYear, 1);
-
-    // Do not progress beyond the class's completion year.
-    if (completionYear !== null && completionYear !== undefined) {
-        const maximumStudyYears = Math.max(
-            1,
-            Number(completionYear) - Number(enrolmentYear)
-        );
-
-        if (studyYear > maximumStudyYears) {
-            studyYear = maximumStudyYears;
-            semester = 3;
-
-            const finalStartYear = Number(completionYear) - 1;
-
-            return {
-                Year: studyYear,
-                semister: semester,
-                academicYear: `${finalStartYear}/${completionYear}`
-            };
-        }
-    }
-
     return {
-        Year: studyYear,
-        semister: semester,
-        academicYear
+        year: Number(parts.find(part => part.type === "year").value),
+        month: Number(parts.find(part => part.type === "month").value)
     };
 };
 
 
-// Update class records using the current academic period.
+export const getCurrentAcademicPeriod = (date = new Date()) => {
+    const { year, month } = getNairobiDateParts(date);
+
+    const semister =
+        month >= 9 ? 1 :
+        month <= 4 ? 2 : 3;
+
+    const academicStartYear = month >= 9? year: year - 1;
+
+    return {
+        semister,
+        academicYear: `${academicStartYear}/${academicStartYear + 1}`
+    };
+};
+
+
+export const getYearSemister = (
+    enrolmentYear,
+    completionYear = null,
+    date = new Date()
+) => {
+    const startYear = Number(enrolmentYear);
+
+    if (!Number.isInteger(startYear) || startYear < 1900) {
+        throw new Error("Invalid class enrolment year.");
+    }
+
+    const validCompletionYear =
+        completionYear === null ||
+        completionYear === undefined ||
+        completionYear === ""
+            ? null
+            : Number(completionYear);
+
+    if (
+        validCompletionYear !== null &&
+        (
+            !Number.isInteger(validCompletionYear) ||
+            validCompletionYear < startYear
+        )
+    ) {
+        throw new Error("Invalid class completion year.");
+    }
+
+    const { year, month } = getNairobiDateParts(date);
+
+    // A future intake remains at Year 1, Semester 1.
+    if (year < startYear || (year === startYear && month < 9)) {
+        return {
+            Year: 1,
+            semister: 1,
+            academicYear: `${startYear}/${startYear + 1}`
+        };
+    }
+
+    const academicStartYear = month >= 9
+        ? year
+        : year - 1;
+
+    const semister = month >= 9 ? 1 : month <= 4 ? 2 : 3;
+
+    let studyYear = academicStartYear - startYear + 1;
+
+    studyYear = Math.max(studyYear, 1);
+
+    // Freeze a completed class at its final academic position.
+    if (validCompletionYear !== null) {
+        const maximumStudyYears = Math.max(
+            1,
+            validCompletionYear - startYear
+        );
+
+        const finalAcademicStartYear =
+            startYear + maximumStudyYears - 1;
+
+        if (academicStartYear > finalAcademicStartYear) {
+            return {
+                Year: maximumStudyYears,
+                semister: 3,
+                academicYear:
+                    `${finalAcademicStartYear}/${finalAcademicStartYear + 1}`
+            };
+        }
+
+        studyYear = Math.min(studyYear, maximumStudyYears);
+    }
+
+    return {
+        Year: studyYear,
+        semister,
+        academicYear: `${academicStartYear}/${academicStartYear + 1}`
+    };
+};
+
+
 export const syncClassAcademicProgress = async () => {
     const classes = await Class.findAll({
         attributes: [
@@ -94,54 +123,85 @@ export const syncClassAcademicProgress = async () => {
     });
 
     let updated = 0;
+    let skipped = 0;
 
     for (const classData of classes) {
-        const progress = getYearSemister(
-            classData.enrolmentYear,
-            classData.completionYear
-        );
+        try {
+            if (
+                !Number.isInteger(Number(classData.enrolmentYear)) ||
+                Number(classData.enrolmentYear) < 1900
+            ) {
+                skipped++;
+                console.warn(
+                    `Skipped class ${classData.classID}: invalid enrolment year.`
+                );
+                continue;
+            }
 
-        const needsUpdate =
-            Number(classData.currentYear) !== progress.Year ||
-            Number(classData.currentSem) !== progress.semister ||
-            classData.academicYear !== progress.academicYear;
+            const progress = getYearSemister(
+                classData.enrolmentYear,
+                classData.completionYear
+            );
 
-        if (needsUpdate) {
-            await classData.update({
-                currentYear: progress.Year,
-                currentSem: progress.semister,
-                academicYear: progress.academicYear
-            });
+            const needsUpdate =
+                Number(classData.currentYear) !== progress.Year ||
+                Number(classData.currentSem) !== progress.semister ||
+                classData.academicYear !== progress.academicYear;
 
-            updated++;
+            if (needsUpdate) {
+                await classData.update({
+                    currentYear: progress.Year,
+                    currentSem: progress.semister,
+                    academicYear: progress.academicYear
+                });
+
+                updated++;
+            }
+        } catch (error) {
+            skipped++;
+            console.error(
+                `Could not update class ${classData.classID}:`,
+                error.message
+            );
         }
     }
 
     console.log(
-        `Academic progression checked. ${updated} class record(s) updated.`
+        `Academic progression check complete. ` +
+        `Checked: ${classes.length}, Updated: ${updated}, Skipped: ${skipped}`
     );
 
     return {
         checked: classes.length,
-        updated
+        updated,
+        skipped
     };
 };
 
-
-// Run immediately, then check every hour.
+.
 export const startClassAcademicProgressScheduler = () => {
+    let isRunning = false;
+
     const run = async () => {
+        if (isRunning) {
+            console.log("Academic progression check already running.");
+            return;
+        }
+
+        isRunning = true;
+
         try {
             await syncClassAcademicProgress();
         } catch (error) {
-            console.error(
-                "Academic progression scheduler error:",
-                error
-            );
+            console.error("Academic progression scheduler error:", error);
+        } finally {
+            isRunning = false;
         }
     };
 
     run();
 
-    setInterval(run, 60 * 60 * 1000);
+    const timer = setInterval(run, 60 * 60 * 1000);
+
+    return timer;
 };
