@@ -1,4 +1,4 @@
-import { sequelize} from '../../config/sequelizeDB.js ';
+import { sequelize } from '../../config/sequelizeDB.js ';
 import { DataTypes } from 'sequelize';
 import { User } from '../Users.js';
 import { Class } from './class.js';

@@ -11,6 +11,7 @@ import { Student } from "../../modules/Acdemics/students.js";
 import { Class } from "../../modules/Acdemics/class.js";
 import { Lecturer } from "../../modules/Acdemics/lecturers.js";
 import { UnitEnrollment } from "../../modules/Acdemics/unitEnrollment.js";
+import { UnitOfferingContent } from "../../modules/Acdemics/unitOfferingContent.js";
 
 const validDays = [
     "Monday",
@@ -641,6 +642,21 @@ export const deleteUnitOffering = async (req, res) => {
                     scheduleID: { [Op.in]: scheduleIDs }
                 },
                 transaction
+            });
+        }
+        const contentCount = await UnitOfferingContent.count({
+            where: {
+                unitOfferingID: offering.unitOfferingID
+            },
+            transaction
+        });
+        
+        if (contentCount > 0) {
+            await transaction.rollback();
+        
+            return res.status(409).json({
+                message:
+                    "This offering contains learning materials and cannot be deleted."
             });
         }
 
