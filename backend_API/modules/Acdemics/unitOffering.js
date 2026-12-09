@@ -3,6 +3,7 @@ import {DataTypes} from "sequelize"
 import {Lecturer} from "./lecturers.js"
 import {Unit} from "./units.js"
 
+
  export const UnitOffering = sequelize.define("unitOffering_tb", {
 
     unitOfferingID:{
