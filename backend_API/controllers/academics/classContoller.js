@@ -5,7 +5,7 @@ import { QueryTypes, Op } from "sequelize";
 
 import {
     getYearSemister
-} from "../../middlwares/academicProgression.js";
+} from "../../middlewares/academicProgression.js";
 
 
 export const addClass = async (req, res) => {
