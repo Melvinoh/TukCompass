@@ -178,7 +178,6 @@ export const syncClassAcademicProgress = async () => {
     };
 };
 
-.
 export const startClassAcademicProgressScheduler = () => {
     let isRunning = false;
 
