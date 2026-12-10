@@ -151,6 +151,10 @@ export const userRegistration = async (req, res) => {
             });
         }
 
+        // Hash the password before saving the new account.
+      
+        const hashPassword = await bcrypt.hash(password, 12);
+
 
         const t = await sequelize.transaction();
 
@@ -241,9 +245,12 @@ export const userRegistration = async (req, res) => {
 
             await t.commit();
 
+            const safeUser = newUser.toJSON();
+            delete safeUser.password;
+            
             return res.status(201).json({
                 message: "User registered successfully",
-                user: newUser
+                user: safeUser
             });
 
         } catch (error) {
