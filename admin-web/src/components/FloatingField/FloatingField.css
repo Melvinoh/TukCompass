@@ -1,0 +1,107 @@
+.floating-field {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.floating-field input,
+.floating-field select {
+  width: 100%;
+  height: 53px;
+  padding: 18px 13px 7px;
+  border: 1px solid #dce8df;
+  border-radius: 10px;
+  outline: none;
+  background: #fbfdfb;
+  color: #193b27;
+  font: inherit;
+  font-size: 13px;
+  transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+}
+
+.floating-field select {
+  appearance: none;
+  cursor: pointer;
+  padding-right: 35px;
+}
+
+.floating-field input::placeholder {
+  color: transparent;
+}
+
+.floating-field-label {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #8b9b8f;
+  font-size: 12px;
+  pointer-events: none;
+  transition: all 0.18s ease;
+  background: transparent;
+}
+
+.floating-field:focus-within input,
+.floating-field:focus-within select {
+  border-color: #278849;
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(39, 136, 73, 0.09);
+}
+
+.floating-field:focus-within .floating-field-label,
+.floating-field.has-value .floating-field-label {
+  top: 8px;
+  transform: none;
+  color: #278849;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.25px;
+}
+
+.floating-field input:disabled,
+.floating-field select:disabled {
+  background: #f0f4f1;
+  color: #7d8c80;
+  cursor: not-allowed;
+}
+
+.floating-field input:focus,
+.floating-field select:focus {
+  outline: none;
+}
+
+.floating-field input {
+  padding-right: 43px;
+}
+
+.floating-field-action {
+  position: absolute;
+  top: 50%;
+  right: 11px;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.floating-field-action button {
+  display: grid;
+  place-items: center;
+  border: 0;
+  padding: 4px;
+  background: transparent;
+  color: #829287;
+  cursor: pointer;
+}
+
+.auth-form .floating-field-label {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.auth-form .floating-field:focus-within .floating-field-label,
+.auth-form .floating-field.has-value .floating-field-label {
+  font-size: 9px;
+  font-weight: 800;
+}

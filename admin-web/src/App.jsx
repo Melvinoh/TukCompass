@@ -1,4 +1,11 @@
 import { useState } from "react";
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+  Navigate,
+  useNavigate,
+} from "react-router-dom";
 
 import {
   LayoutDashboard,
@@ -24,6 +31,17 @@ import Sidebar from "./components/Sidebar/Sidebar";
 import Topbar from "./components/Topbar/Topbar";
 
 import Dashboard from "./pages/Dashboard/Dashboard";
+import Login from "./pages/Login/Login";
+import AdminSignup from "./pages/AdminSignup/AdminSignup";
+import Faculties from "./pages/Faculties/Faculties";
+import Schools from "./pages/Schools/Schools";
+import Departments from "./pages/Departments/Departments";
+
+import {
+  getAdminUser,
+  isAdminLoggedIn,
+  logoutAdmin,
+} from "./services/authService";
 
 import "./index.css";
 
@@ -78,7 +96,17 @@ const navigation = [
   },
 ];
 
-function App() {
+function ProtectedRoute({ children }) {
+  if (!isAdminLoggedIn()) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return children;
+}
+
+function DashboardLayout() {
+  const navigate = useNavigate();
+
   const [activePage, setActivePage] = useState("Dashboard");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
@@ -88,8 +116,9 @@ function App() {
     setSidebarOpen(false);
   };
 
-  const handleToggleTheme = () => {
-    setDarkMode((previousMode) => !previousMode);
+  const handleLogout = () => {
+    logoutAdmin();
+    navigate("/login", { replace: true });
   };
 
   return (
@@ -107,36 +136,93 @@ function App() {
           pageTitle={activePage}
           onMenuClick={() => setSidebarOpen(true)}
           darkMode={darkMode}
-          onToggleTheme={handleToggleTheme}
+          onToggleTheme={() => setDarkMode((previous) => !previous)}
+          onLogout={handleLogout}
+          adminUser={getAdminUser()}
         />
 
         <div className="page-content">
           {activePage === "Dashboard" ? (
-            <Dashboard />
-          ) : (
-            <div className="page-placeholder">
-              <div className="placeholder-icon">
-                <Leaf size={30} />
+              <Dashboard />
+            ) : activePage === "Faculties" ? (
+              <Faculties />
+            ) : activePage === "Schools" ? (
+              <Schools />
+            ) : activePage === "Departments" ? (
+              <Departments />
+            ) : (
+              <div className="page-placeholder">
+                <div className="placeholder-icon">
+                  <Leaf size={30} />
+                </div>
+            
+                <h2>{activePage}</h2>
+            
+                <p>
+                  This management module will be implemented in its own page.
+                </p>
+            
+                <span>Coming during the implementation process</span>
+            
+                <button onClick={() => handleNavigate("Dashboard")}>
+                  Return to dashboard
+                </button>
               </div>
-
-              <h2>{activePage}</h2>
-
-              <p>
-                This management module will be implemented in its own stage.
-              </p>
-
-              <span>
-                Coming during the implementation process
-              </span>
-
-              <button onClick={() => handleNavigate("Dashboard")}>
-                Return to dashboard
-              </button>
-            </div>
-          )}
+            )
+          }
         </div>
       </main>
     </div>
+  );
+}
+
+function AppRoutes() {
+  return (
+    <Routes>
+      <Route
+        path="/"
+        element={
+          <Navigate
+            to={isAdminLoggedIn() ? "/dashboard" : "/login"}
+            replace
+          />
+        }
+      />
+
+      <Route path="/login" element={<Login />} />
+
+      <Route
+        path="/admin-signup"
+        element={<AdminSignup />}
+      />
+
+      <Route
+        path="/dashboard"
+        element={
+          <ProtectedRoute>
+            <DashboardLayout />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="*"
+        element={
+          <Navigate
+            to={isAdminLoggedIn() ? "/dashboard" : "/login"}
+            replace
+          />
+        }
+      />
+    </Routes>
+  );
+}
+
+function App() {
+  return (
+    <BrowserRouter>
+      <AppRoutes />
+    </BrowserRouter>
   );
 }
 

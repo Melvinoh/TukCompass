@@ -144,6 +144,16 @@
   display: none;
 }
 
+
+.logout-button {
+  color: #b65a5a;
+}
+
+.logout-button:hover {
+  background: #fff0f0;
+  color: #a52d2d;
+}
+
 /* MOBILE TOPBAR */
 
 @media (max-width: 1050px) {

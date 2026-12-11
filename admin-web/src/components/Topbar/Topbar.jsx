@@ -5,6 +5,7 @@ import {
   Sun,
   Moon,
   ChevronDown,
+  LogOut,
 } from "lucide-react";
 
 import "./Topbar.css";
@@ -14,7 +15,21 @@ function Topbar({
   onMenuClick,
   darkMode,
   onToggleTheme,
+  onLogout,
+  adminUser,
 }) {
+  const fullName = adminUser
+    ? `${adminUser.fname || ""} ${adminUser.sname || ""}`.trim()
+    : "Administrator";
+
+  const initials = fullName
+    .split(" ")
+    .filter(Boolean)
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
   return (
     <header className="topbar">
       <div className="topbar-left">
@@ -62,15 +77,26 @@ function Topbar({
         </button>
 
         <div className="profile-menu">
-          <div className="profile-avatar">A</div>
+          <div className="profile-avatar">
+            {initials || "A"}
+          </div>
 
           <div className="profile-info">
-            <strong>Administrator</strong>
-            <span>Super Admin</span>
+            <strong>{fullName}</strong>
+            <span>Administrator</span>
           </div>
 
           <ChevronDown size={16} />
         </div>
+
+        <button
+          className="icon-button logout-button"
+          onClick={onLogout}
+          title="Sign out"
+          aria-label="Sign out"
+        >
+          <LogOut size={19} />
+        </button>
       </div>
     </header>
   );

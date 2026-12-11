@@ -1,0 +1,92 @@
+.signup-page {
+  padding-top: 25px;
+  padding-bottom: 25px;
+}
+
+.signup-card {
+  max-width: 510px;
+  padding-top: 28px;
+  padding-bottom: 30px;
+}
+
+.signup-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 27px;
+  color: #718477;
+  text-decoration: none;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.signup-back-link:hover {
+  color: #278849;
+}
+
+.signup-card .auth-brand {
+  margin-bottom: 27px;
+}
+
+.signup-card .auth-heading {
+  margin-bottom: 19px;
+}
+
+.signup-security-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  margin-bottom: 17px;
+  border: 1px solid #d5ead9;
+  border-radius: 9px;
+  background: #f0f8f1;
+  color: #267a40;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.signup-security-banner svg {
+  flex-shrink: 0;
+}
+
+.signup-name-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.signup-name-grid > div {
+  min-width: 0;
+}
+
+.signup-field-hint {
+  margin-top: -5px;
+  color: #89998d;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.signup-login-prompt {
+  margin: 20px 0 0;
+  text-align: center;
+  color: #829287;
+  font-size: 11px;
+}
+
+.signup-login-prompt a {
+  color: #278849;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+@media (max-width: 480px) {
+  .signup-card {
+    padding: 23px 17px;
+  }
+
+  .signup-name-grid {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
