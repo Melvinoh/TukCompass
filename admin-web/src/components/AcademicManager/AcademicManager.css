@@ -817,3 +817,189 @@
   border-color: #b9d9c1;
 }
 
+
+/* =========================================
+   TUKCOMPASS ACADEMIC FORM - LIGHT THEME
+========================================= */
+
+.academic-manager {
+  --academic-forest: #278849;
+  --academic-dark: #176b36;
+  --academic-green: #278849;
+  --academic-sage: #e7f5e9;
+  --academic-border: #dce9de;
+  --academic-muted: #829287;
+  font-family: inherit;
+}
+
+/* White form surface */
+
+.academic-inline-form {
+  background: #ffffff !important;
+  border: 1px solid #dce9de;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.academic-inline-form-body {
+  background: #ffffff !important;
+  padding: 25px;
+}
+
+.academic-inline-form .academic-fields-grid {
+  background: #ffffff;
+}
+
+/* Original TukCompass green header */
+
+.academic-form-topbar {
+  background: #278849 !important;
+  color: #ffffff;
+}
+
+.academic-form-heading .academic-eyebrow {
+  color: #d4edda;
+}
+
+.academic-form-heading h2 {
+  color: #ffffff;
+}
+
+.academic-form-heading p {
+  color: #e5f3e8;
+}
+
+.academic-back-button {
+  color: #e5f3e8;
+}
+
+.academic-back-button:hover {
+  color: #ffffff;
+}
+
+/* Single and bulk creation segmented buttons */
+
+.academic-inline-form .academic-mode-tabs {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  max-width: calc(100% - 32px);
+  margin: 20px 24px 0;
+  padding: 5px;
+  border: 1px solid #dce9de;
+  border-radius: 10px;
+  background: #f3f8f4;
+}
+
+.academic-inline-form .academic-mode-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 39px;
+  padding: 0 13px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: #526d5a;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 0.18s ease,
+    background 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.academic-inline-form .academic-mode-tabs button:hover {
+  background: #e7f2e9;
+  color: #176b36;
+}
+
+.academic-inline-form .academic-mode-tabs button.selected {
+  border-color: #cfe4d3;
+  background: #ffffff;
+  color: #176b36;
+  box-shadow: 0 1px 3px rgba(25, 59, 39, 0.08);
+  font-weight: 700;
+}
+
+.academic-inline-form .academic-mode-tabs button.selected svg {
+  color: #278849;
+}
+
+/* Form headings */
+
+.academic-form-section-heading h3 {
+  color: #267747;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.academic-form-section-heading p {
+  color: #829287;
+  font-size: 12px;
+}
+
+/* Form buttons */
+
+.academic-primary-button {
+  background: #278849;
+  border-color: #278849;
+  color: #ffffff;
+}
+
+.academic-primary-button:hover {
+  background: #176b36;
+}
+
+.academic-secondary-button {
+  background: #ffffff;
+  border-color: #dce9de;
+  color: #267747;
+}
+
+.academic-secondary-button:hover {
+  background: #f4faf5;
+  border-color: #278849;
+}
+
+/* Compact faculty filter */
+
+.academic-filter-select {
+  font-family: inherit;
+  font-size: 12px;
+  min-height: 38px;
+  background: #ffffff;
+  color: #294b35;
+}
+
+.academic-filter-select option {
+  font-family: inherit;
+  font-size: 12px;
+}
+
+/* Responsive mode buttons */
+
+@media (max-width: 480px) {
+  .academic-inline-form .academic-mode-tabs {
+    width: calc(100% - 28px);
+    max-width: none;
+    margin: 18px 14px 0;
+  }
+
+  .academic-inline-form .academic-mode-tabs button {
+    flex: 1;
+    min-width: 0;
+    padding: 0 7px;
+    font-size: 11px;
+  }
+
+  .academic-inline-form-body {
+    padding: 22px 16px;
+  }
+}

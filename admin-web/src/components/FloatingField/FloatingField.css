@@ -4,31 +4,31 @@
   width: 100%;
   min-width: 0;
   margin-top: 5px;
+  font-family: inherit;
 }
 
 .floating-field input,
-.floating-field select {
+.floating-select-trigger {
   display: block;
   width: 100%;
   height: 56px;
   padding: 15px 14px 9px;
-  border: 1px solid #cbd8ce;
-  border-radius: 9px;
+  border: 1px solid #d5e2d8;
+  border-radius: 10px;
   outline: none;
-  background: #fbfdfb;
+  background: #ffffff;
   color: #193b27;
-  font: inherit;
+  font-family: inherit;
   font-size: 13px;
+  font-weight: 400;
   transition:
     border-color 0.18s ease,
     box-shadow 0.18s ease,
     background 0.18s ease;
 }
 
-.floating-field select {
-  appearance: none;
-  cursor: pointer;
-  padding-right: 35px;
+.floating-field input {
+  padding-right: 43px;
 }
 
 .floating-field input::placeholder {
@@ -37,13 +37,14 @@
 
 .floating-field-label {
   position: absolute;
-  z-index: 1;
+  z-index: 2;
   left: 13px;
   top: 50%;
   transform: translateY(-50%);
-  padding: 0 4px;
-  color: #7c8d80;
-  background: #fbfdfb;
+  padding: 0 5px;
+  color: #829287;
+  background: #ffffff;
+  font-family: inherit;
   font-size: 12px;
   font-weight: 400;
   pointer-events: none;
@@ -54,37 +55,143 @@
 }
 
 .floating-field:focus-within input,
-.floating-field:focus-within select {
+.floating-field:focus-within .floating-select-trigger {
   border-color: #278849;
   background: #ffffff;
-  box-shadow: 0 0 0 2px rgba(39, 136, 73, 0.08);
+  box-shadow: 0 0 0 3px rgba(39, 136, 73, 0.08);
 }
 
 .floating-field:focus-within .floating-field-label,
-.floating-field.has-value .floating-field-label {
+.floating-field.has-value .floating-field-label,
+.floating-field.is-open .floating-field-label {
   top: 0;
   transform: translateY(-50%);
   color: #278849;
-  background: var(--surface, #ffffff);
+  background: #ffffff;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.1px;
 }
 
 .floating-field input:disabled,
-.floating-field select:disabled {
+.floating-select-trigger:disabled {
   background: #f0f4f1;
-  color: #7d8c80;
+  color: #829287;
   cursor: not-allowed;
 }
 
-.floating-field input:focus,
-.floating-field select:focus {
-  outline: none;
+/* Custom select trigger */
+
+.floating-select-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 13px;
+  text-align: left;
+  cursor: pointer;
 }
 
-.floating-field input {
-  padding-right: 43px;
+.floating-select-value {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  color: #294b35;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.floating-select-chevron {
+  flex: 0 0 auto;
+  color: #718477;
+  transition: transform 0.2s ease;
+}
+
+.floating-select-chevron.rotated {
+  transform: rotate(180deg);
+}
+
+/* Dropdown options */
+
+.floating-select-menu {
+  position: absolute;
+  z-index: 100;
+  top: calc(100% + 7px);
+  left: 0;
+  right: 0;
+  max-height: 245px;
+  overflow-y: auto;
+  padding: 5px;
+  border: 1px solid #dce8de;
+  border-radius: 11px;
+  background: #ffffff;
+  box-shadow: 0 12px 30px rgba(24, 58, 37, 0.14);
+  animation: floating-menu-in 0.15s ease;
+}
+
+@keyframes floating-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.floating-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  padding: 9px 11px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #294b35;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+}
+
+.floating-select-option:hover {
+  background: #f0f7f1;
+}
+
+.floating-select-option.selected {
+  background: #e7f5e9;
+  color: #176b36;
+  font-weight: 700;
+}
+
+.floating-select-option.selected svg {
+  flex: 0 0 auto;
+  color: #278849;
+}
+
+.floating-select-option.placeholder-option {
+  color: #829287;
+  font-weight: 400;
+  border-bottom: 1px solid #edf2ed;
+  border-radius: 0;
+  margin-bottom: 4px;
+}
+
+.floating-select-empty {
+  padding: 15px;
+  color: #829287;
+  font-family: inherit;
+  font-size: 12px;
+  text-align: center;
 }
 
 .floating-field-action {
@@ -107,7 +214,8 @@
   cursor: pointer;
 }
 
-/* Authentication forms use the same outlined label design. */
+/* Authentication forms retain the same floating-label design */
+
 .auth-form .floating-field-label {
   font-size: 12px;
   font-weight: 400;
@@ -119,63 +227,3 @@
   font-size: 10px;
   font-weight: 700;
 }
-
-/* Original light-green floating-field appearance */
-.floating-field,
-.floating-field input,
-.floating-field select,
-.floating-field textarea {
-  font-family: inherit;
-}
-
-.floating-field select {
-  font-size: 13px;
-  min-height: 44px;
-  padding: 10px 32px 10px 12px;
-  color: #294b35;
-  background-color: #fff;
-}
-
-.floating-field select option {
-  font-family: inherit;
-  font-size: 13px;
-}
-
-.floating-field:focus-within .floating-field-label {
-  color: #2f8050;
-}
-
-.floating-field:focus-within {
-  border-color: #3b875c;
-}
-
-
-/* Original light-green floating-field appearance */
-.floating-field,
-.floating-field input,
-.floating-field select,
-.floating-field textarea {
-  font-family: inherit;
-}
-
-.floating-field select {
-  font-size: 13px;
-  min-height: 44px;
-  padding: 10px 32px 10px 12px;
-  color: #294b35;
-  background-color: #fff;
-}
-
-.floating-field select option {
-  font-family: inherit;
-  font-size: 13px;
-}
-
-.floating-field:focus-within .floating-field-label {
-  color: #2f8050;
-}
-
-.floating-field:focus-within {
-  border-color: #3b875c;
-}
-
