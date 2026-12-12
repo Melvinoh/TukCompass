@@ -189,3 +189,28 @@
     border: none;
   }
 }
+
+/* SIDEBAR DARK THEME */
+
+.dark-theme .brand-icon {
+  background: #24442d;
+  color: #8bdd9d;
+}
+
+.dark-theme .nav-item.active {
+  background: #24442d;
+  color: #bce8c5;
+}
+
+.dark-theme .nav-item:hover {
+  background: #20382a;
+  color: #bce8c5;
+}
+
+.dark-theme .help-card {
+  background: #20382a;
+}
+
+.dark-theme .help-icon {
+  color: #8bdd9d;
+}

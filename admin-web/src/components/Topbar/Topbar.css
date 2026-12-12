@@ -204,3 +204,27 @@
     display: flex;
   }
 }
+
+/* TOPBAR DARK THEME */
+
+.dark-theme .breadcrumb-separator {
+  color: #607565;
+}
+
+.dark-theme .profile-avatar {
+  background: #24442d;
+  color: #bce8c5;
+}
+
+.dark-theme .logout-button {
+  color: #e39a9a;
+}
+
+.dark-theme .logout-button:hover {
+  background: #432727;
+  color: #ffc1c1;
+}
+
+.dark-theme .notification-dot {
+  border-color: var(--surface);
+}

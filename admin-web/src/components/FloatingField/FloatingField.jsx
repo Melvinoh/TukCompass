@@ -113,7 +113,7 @@ function FloatingField({
                     setOpen(false);
                   }}
                 >
-                  Select {label.toLowerCase()}
+                  
                 </button>
               )}
 

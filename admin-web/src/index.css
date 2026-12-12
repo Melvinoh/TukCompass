@@ -136,3 +136,73 @@ button {
     padding: 17px 13px;
   }
 }
+
+/* =========================================
+   TUKCOMPASS GLOBAL THEME FOUNDATION
+========================================= */
+
+html {
+  color-scheme: light;
+}
+
+body {
+  font-family: "DM Sans", Arial, sans-serif;
+  background: var(--background, #f5faf5);
+  color: var(--text, #193b27);
+}
+
+.app-shell {
+  font-family: "DM Sans", Arial, sans-serif;
+  background: var(--background);
+  color: var(--text);
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.app-shell *,
+.app-shell *::before,
+.app-shell *::after {
+  box-sizing: border-box;
+}
+
+.app-shell.dark-theme {
+  color-scheme: dark;
+}
+
+.app-shell.dark-theme input,
+.app-shell.dark-theme textarea,
+.app-shell.dark-theme select {
+  color-scheme: dark;
+}
+
+.app-shell button,
+.app-shell input,
+.app-shell select,
+.app-shell textarea {
+  font-family: inherit;
+}
+
+.app-shell a {
+  color: var(--primary);
+}
+
+.app-shell :focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Smooth theme transitions */
+
+.app-shell .topbar,
+.app-shell .sidebar,
+.app-shell .page-content,
+.app-shell .content-card,
+.app-shell .stat-card,
+.app-shell .academic-list-card,
+.app-shell .academic-inline-form {
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+}

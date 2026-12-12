@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   BrowserRouter,
   Routes,
@@ -109,7 +109,16 @@ function DashboardLayout() {
 
   const [activePage, setActivePage] = useState("Dashboard");
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [darkMode, setDarkMode] = useState(false);
+  const [darkMode, setDarkMode] = useState(() => {
+    return localStorage.getItem("tukcompass-theme") === "dark";
+  });
+
+  useEffect(() => {
+    localStorage.setItem(
+      "tukcompass-theme",
+      darkMode ? "dark" : "light"
+    );
+  }, [darkMode]);
 
   const handleNavigate = (page) => {
     setActivePage(page);

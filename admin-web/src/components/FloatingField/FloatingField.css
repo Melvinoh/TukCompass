@@ -58,7 +58,8 @@
 .floating-field:focus-within .floating-select-trigger {
   border-color: #278849;
   background: #ffffff;
-  box-shadow: 0 0 0 3px rgba(39, 136, 73, 0.08);
+  border-width: 1px !important;
+  box-shadow: 0 0 0 1px rgba(39, 136, 73, 0.08);
 }
 
 .floating-field:focus-within .floating-field-label,
@@ -226,4 +227,89 @@
   top: 0;
   font-size: 10px;
   font-weight: 700;
+}
+
+/* =========================================
+   FLOATING FIELDS - DARK THEME
+========================================= */
+
+.dark-theme .floating-field {
+  color: var(--text);
+}
+
+.dark-theme .floating-field input,
+.dark-theme .floating-select-trigger {
+  background: #17251c;
+  border-color: #405446;
+  color: #e5f0e7;
+}
+
+.dark-theme .floating-field input::placeholder {
+  color: transparent;
+}
+
+.dark-theme .floating-field-label {
+  background: #17251c;
+  color: #a0b4a5;
+}
+
+.dark-theme .floating-field:focus-within input,
+.dark-theme .floating-field:focus-within .floating-select-trigger {
+  background: #192a20;
+  border-color: #72cb89;
+  box-shadow: 0 0 0 1px rgba(114, 203, 137, 0.12);
+}
+
+.dark-theme .floating-field:focus-within .floating-field-label,
+.dark-theme .floating-field.has-value .floating-field-label,
+.dark-theme .floating-field.is-open .floating-field-label {
+  background: #17251c;
+  color: #8bdd9d;
+}
+
+.dark-theme .floating-select-value {
+  color: #e5f0e7;
+}
+
+.dark-theme .floating-select-chevron {
+  color: #a9bdad;
+}
+
+.dark-theme .floating-select-menu {
+  background: #1b2a20;
+  border-color: #405446;
+  box-shadow: 0 14px 35px rgba(0, 0, 0, 0.35);
+}
+
+.dark-theme .floating-select-option {
+  background: transparent;
+  color: #dce9df;
+}
+
+.dark-theme .floating-select-option:hover {
+  background: #294232;
+}
+
+.dark-theme .floating-select-option.selected {
+  background: #294a32;
+  color: #d7f2dd;
+}
+
+.dark-theme .floating-select-option.selected svg {
+  color: #8bdd9d;
+}
+
+.dark-theme .floating-select-option.placeholder-option {
+  color: #a0b4a5;
+  border-color: #354b3b;
+}
+
+.dark-theme .floating-select-empty {
+  color: #a0b4a5;
+}
+
+.dark-theme .floating-field input:disabled,
+.dark-theme .floating-select-trigger:disabled {
+  background: #202d24;
+  color: #84998a;
 }

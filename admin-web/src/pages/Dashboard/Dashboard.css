@@ -515,3 +515,92 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* =========================================
+   DASHBOARD - DARK THEME
+========================================= */
+
+.dark-theme .welcome-section {
+  background: linear-gradient(110deg, #1b3825, #203d2b);
+}
+
+.dark-theme .welcome-label {
+  color: #9cdbab;
+}
+
+.dark-theme .welcome-section h1 {
+  color: #e4f5e7;
+}
+
+.dark-theme .welcome-section p,
+.dark-theme .welcome-date {
+  color: #afc4b3;
+}
+
+.dark-theme .welcome-art {
+  color: #83cf95;
+}
+
+.dark-theme .stat-icon.green {
+  background: #24442d;
+  color: #8bdd9d;
+}
+
+.dark-theme .stat-icon.blue {
+  background: #20374b;
+  color: #91bce8;
+}
+
+.dark-theme .stat-icon.purple {
+  background: #352a48;
+  color: #c2a4e8;
+}
+
+.dark-theme .stat-icon.orange {
+  background: #493522;
+  color: #edbd7c;
+}
+
+.dark-theme .outline-button {
+  background: #1b2a20;
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.dark-theme .quick-action {
+  background: #17251c;
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.dark-theme .quick-action:hover {
+  background: #263e2d;
+  border-color: #527c5c;
+}
+
+.dark-theme .status-label {
+  color: #bce8c5;
+  background: #24442d;
+}
+
+.dark-theme .pending-label {
+  color: #f1ca8b;
+  background: #45351f;
+}
+
+.dark-theme .status-indicator {
+  background: #65c981;
+}
+
+.dark-theme .status-indicator.pending {
+  background: #e5a84e;
+}
+
+.dark-theme .empty-activity-icon {
+  background: #24442d;
+  color: #8bdd9d;
+}
+
+.dark-theme .empty-activity strong {
+  color: var(--text);
+}

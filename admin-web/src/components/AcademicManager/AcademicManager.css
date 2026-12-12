@@ -1003,3 +1003,206 @@
     padding: 22px 16px;
   }
 }
+
+/* =========================================
+   ACADEMIC MANAGER - DARK THEME
+========================================= */
+
+.dark-theme .academic-manager {
+  --academic-forest: #b8e5c3;
+  --academic-dark: #8bd49e;
+  --academic-green: #72cb89;
+  --academic-sage: #20372a;
+  --academic-border: #354b3b;
+  --academic-muted: #a2b5a6;
+  color: var(--text);
+  background: transparent;
+}
+
+.dark-theme .academic-page-heading h1,
+.dark-theme .academic-card-heading h2,
+.dark-theme .academic-form-section-heading h3,
+.dark-theme .academic-total strong,
+.dark-theme .academic-bulk-heading,
+.dark-theme .bulk-record-heading {
+  color: var(--text);
+}
+
+.dark-theme .academic-page-heading p,
+.dark-theme .academic-card-heading p,
+.dark-theme .academic-form-section-heading p {
+  color: var(--muted);
+}
+
+.dark-theme .academic-total,
+.dark-theme .academic-filter-section {
+  background: #1b2b20;
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.dark-theme .academic-list-card,
+.dark-theme .academic-inline-form {
+  background: var(--surface) !important;
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.dark-theme .academic-form-topbar {
+  background: #1d4930 !important;
+  color: #edf8ef;
+}
+
+.dark-theme .academic-form-heading h2 {
+  color: #edf8ef;
+}
+
+.dark-theme .academic-form-heading p,
+.dark-theme .academic-form-topbar .academic-eyebrow,
+.dark-theme .academic-back-button {
+  color: #c5e5ce;
+}
+
+.dark-theme .academic-inline-form-body,
+.dark-theme .academic-fields-grid {
+  background: var(--surface) !important;
+}
+
+.dark-theme .academic-mode-tabs {
+  background: #111e16 !important;
+  border-color: var(--border) !important;
+}
+
+.dark-theme .academic-inline-form .academic-mode-tabs button {
+  background: transparent;
+  color: #b3c5b7;
+  border-color: transparent;
+}
+
+.dark-theme .academic-inline-form .academic-mode-tabs button:hover {
+  background: #253b2b;
+  color: #e4f4e8;
+}
+
+.dark-theme .academic-inline-form .academic-mode-tabs button.selected {
+  background: #2a4932;
+  color: #d7f2dd;
+  border-color: #42694b;
+  box-shadow: none;
+}
+
+.dark-theme .academic-inline-form .academic-mode-tabs button.selected svg {
+  color: #8bdd9d;
+}
+
+.dark-theme .academic-primary-button {
+  background: #348d50;
+  border-color: #348d50;
+  color: #ffffff;
+}
+
+.dark-theme .academic-primary-button:hover {
+  background: #287542;
+}
+
+.dark-theme .academic-secondary-button {
+  background: #202e24;
+  border-color: #405446;
+  color: #d9ecdd;
+}
+
+.dark-theme .academic-secondary-button:hover {
+  background: #2a3d30;
+  border-color: #6ab77e;
+}
+
+.dark-theme .academic-filter-chip {
+  background: #1a291f;
+  border-color: #3b5140;
+  color: #c4d6c8;
+}
+
+.dark-theme .academic-filter-chip:hover {
+  border-color: #75bd86;
+}
+
+.dark-theme .academic-filter-chip.selected {
+  background: #294a32;
+  border-color: #548c61;
+  color: #d9f3df;
+}
+
+.dark-theme .academic-filter-select-wrap select,
+.dark-theme .academic-filter-select {
+  background: #18261d;
+  border-color: #405446;
+  color: #e1eee4;
+}
+
+.dark-theme .academic-filter-select-wrap svg {
+  color: #a8bdad;
+}
+
+.dark-theme .academic-table {
+  color: var(--text);
+}
+
+.dark-theme .academic-table th {
+  background: #202f25;
+  color: #b8cbbd;
+  border-color: var(--border);
+}
+
+.dark-theme .academic-table td {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.dark-theme .academic-table tr:hover td {
+  background: #203328;
+}
+
+.dark-theme .academic-search,
+.dark-theme .academic-search input {
+  background: #17251c;
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.dark-theme .academic-search input::placeholder {
+  color: #84998a;
+}
+
+.dark-theme .bulk-record {
+  background: #1b2a20;
+  border-color: var(--border);
+}
+
+.dark-theme .bulk-intro {
+  color: var(--muted);
+}
+
+.dark-theme .academic-empty {
+  color: var(--muted);
+}
+
+.dark-theme .academic-alert.error-alert {
+  background: #3a2020;
+  border-color: #704040;
+  color: #ffc1c1;
+}
+
+.dark-theme .academic-alert.success-alert {
+  background: #203d29;
+  border-color: #386947;
+  color: #c7f0d0;
+}
+
+.dark-theme .academic-row-actions button {
+  background: #24372a;
+}
+
+.dark-theme .academic-manager .academic-eyebrow {
+  color: #8bd49e;
+}
