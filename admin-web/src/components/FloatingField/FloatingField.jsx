@@ -114,6 +114,7 @@ function FloatingField({
                   }}
                 >
                   
+                <span>Clear selection</span>
                 </button>
               )}
 

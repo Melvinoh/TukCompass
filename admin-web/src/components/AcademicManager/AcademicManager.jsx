@@ -26,6 +26,9 @@ function AcademicManager({ config }) {
   const [records, setRecords] = useState([]);
   const [lookups, setLookups] = useState({});
   const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   const [form, setForm] = useState(emptyRecord());
   const [bulkRows, setBulkRows] = useState([emptyRecord()]);
@@ -65,7 +68,8 @@ function AcademicManager({ config }) {
       setLoading(true);
 
       const params = {
-        limit: 200,
+        limit: pageSize,
+        offset: (page - 1) * pageSize,
         search,
       };
 
@@ -104,6 +108,8 @@ function AcademicManager({ config }) {
     search,
     selectedFaculty,
     selectedSchool,
+    page,
+    pageSize,
   ]);
 
   const loadLookups = useCallback(async () => {
@@ -144,6 +150,16 @@ function AcademicManager({ config }) {
   useEffect(() => {
     loadRecords();
   }, [loadRecords]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, selectedFaculty, selectedSchool]);
+
+  useEffect(() => {
+    if (page > totalPages) {
+      setPage(totalPages);
+    }
+  }, [page, totalPages]);
 
   useEffect(() => {
     loadLookups();
@@ -673,6 +689,42 @@ function AcademicManager({ config }) {
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+
+          {!loading && total > 0 && (
+            <div className="academic-pagination">
+              <div className="academic-pagination-info">
+                Showing{" "}
+                <strong>{(page - 1) * pageSize + 1}</strong>
+                {" "}to{" "}
+                <strong>{Math.min(page * pageSize, total)}</strong>
+                {" "}of{" "}
+                <strong>{total}</strong> records
+              </div>
+
+              <div className="academic-pagination-controls">
+                <button
+                  type="button"
+                  onClick={() => setPage((current) => Math.max(1, current - 1))}
+                  disabled={page <= 1}
+                >
+                  Previous
+                </button>
+
+                <span>
+                  Page <strong>{page}</strong> of{" "}
+                  <strong>{totalPages}</strong>
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
+                  disabled={page >= totalPages}
+                >
+                  Next
+                </button>
+              </div>
             </div>
           )}
         </section>
