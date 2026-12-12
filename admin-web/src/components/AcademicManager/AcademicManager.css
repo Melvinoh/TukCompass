@@ -1206,3 +1206,105 @@
 .dark-theme .academic-manager .academic-eyebrow {
   color: #8bd49e;
 }
+
+/* =========================================
+   ACADEMIC TABLE PAGINATION
+========================================= */
+
+.academic-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 13px;
+  margin-top: 18px;
+  padding-top: 15px;
+  border-top: 1px solid var(--academic-border);
+  font-family: inherit;
+}
+
+.academic-pagination-info {
+  color: var(--academic-muted);
+  font-size: 11px;
+}
+
+.academic-pagination-info strong {
+  color: var(--academic-forest);
+  font-weight: 700;
+}
+
+.academic-pagination-controls {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.academic-pagination-controls button {
+  min-height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--academic-border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--academic-forest);
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.academic-pagination-controls button:hover:not(:disabled) {
+  border-color: var(--academic-green);
+  background: var(--academic-sage);
+}
+
+.academic-pagination-controls button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.academic-pagination-controls span {
+  color: var(--academic-muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.academic-pagination-controls span strong {
+  color: var(--academic-forest);
+}
+
+.dark-theme .academic-pagination {
+  border-color: var(--border);
+}
+
+.dark-theme .academic-pagination-info,
+.dark-theme .academic-pagination-controls span {
+  color: var(--muted);
+}
+
+.dark-theme .academic-pagination-info strong,
+.dark-theme .academic-pagination-controls span strong {
+  color: var(--text);
+}
+
+.dark-theme .academic-pagination-controls button {
+  background: #1b2a20;
+  border-color: #405446;
+  color: #dce9df;
+}
+
+.dark-theme .academic-pagination-controls button:hover:not(:disabled) {
+  background: #294232;
+  border-color: #72cb89;
+}
+
+@media (max-width: 480px) {
+  .academic-pagination {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .academic-pagination-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
