@@ -2,26 +2,41 @@ import { Op } from "sequelize";
 import { Faculty } from "../../modules/Acdemics/Faculty.js";
 import { School } from "../../modules/Acdemics/schools.js";
 
-export const addFaculty = async (req, res) => {
-    const { facultyID, facultyName, deanID } = req.body;
+const clean = (value) => String(value ?? "").trim();
 
-    if (
-        typeof facultyID !== "string" ||
-        !facultyID.trim() ||
-        typeof facultyName !== "string" ||
-        !facultyName.trim()
-    ) {
+const normalizePrefix = (value) => clean(value).toUpperCase();
+
+const validPrefix = (value) => /^[A-Z]{1,3}$/.test(value);
+
+// CREATE FACULTY
+export const addFaculty = async (req, res) => {
+    const facultyID = clean(req.body.facultyID).toUpperCase();
+    const facultyName = clean(req.body.facultyName);
+    const registrationPrefix = normalizePrefix(
+        req.body.registrationPrefix
+    );
+    const deanID = clean(req.body.deanID).toUpperCase() || null;
+
+    if (!facultyID || !facultyName || !registrationPrefix) {
         return res.status(400).json({
             success: false,
-            message: "Faculty ID and faculty name are required."
+            message: "Faculty ID, faculty name and registration prefix are required."
+        });
+    }
+
+    if (!validPrefix(registrationPrefix)) {
+        return res.status(400).json({
+            success: false,
+            message: "Registration prefix must contain 1 to 3 letters only."
         });
     }
 
     try {
         const faculty = await Faculty.create({
-            facultyID: facultyID.trim(),
-            facultyName: facultyName.trim(),
-            deanID: deanID?.trim() || null
+            facultyID,
+            facultyName,
+            registrationPrefix,
+            deanID
         });
 
         return res.status(201).json({
@@ -33,7 +48,8 @@ export const addFaculty = async (req, res) => {
         console.error("Add faculty error:", error);
 
         return res.status(
-            error.name === "SequelizeUniqueConstraintError" ? 409 : 500
+            error.name === "SequelizeUniqueConstraintError" ? 409 :
+            error.name === "SequelizeForeignKeyConstraintError" ? 400 : 500
         ).json({
             success: false,
             message: error.name === "SequelizeUniqueConstraintError"
@@ -44,20 +60,28 @@ export const addFaculty = async (req, res) => {
     }
 };
 
+// GET ALL FACULTIES
 export const getFaculties = async (req, res) => {
     try {
         const limit = Math.min(
             Math.max(parseInt(req.query.limit, 10) || 100, 1),
             200
         );
-        const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
+
+        const offset = Math.max(
+            parseInt(req.query.offset, 10) || 0,
+            0
+        );
 
         const where = {};
 
         if (req.query.search?.trim()) {
+            const search = req.query.search.trim();
+
             where[Op.or] = [
-                { facultyID: { [Op.like]: `%${req.query.search.trim()}%` } },
-                { facultyName: { [Op.like]: `%${req.query.search.trim()}%` } }
+                { facultyID: { [Op.like]: `%${search}%` } },
+                { facultyName: { [Op.like]: `%${search}%` } },
+                { registrationPrefix: { [Op.like]: `%${search}%` } }
             ];
         }
 
@@ -80,6 +104,7 @@ export const getFaculties = async (req, res) => {
         });
     } catch (error) {
         console.error("Get faculties error:", error);
+
         return res.status(500).json({
             success: false,
             message: "Failed to retrieve faculties."
@@ -87,6 +112,7 @@ export const getFaculties = async (req, res) => {
     }
 };
 
+// GET ONE FACULTY
 export const getFaculty = async (req, res) => {
     try {
         const faculty = await Faculty.findByPk(req.params.facultyID);
@@ -98,9 +124,13 @@ export const getFaculty = async (req, res) => {
             });
         }
 
-        return res.json({ success: true, data: faculty });
+        return res.json({
+            success: true,
+            data: faculty
+        });
     } catch (error) {
         console.error("Get faculty error:", error);
+
         return res.status(500).json({
             success: false,
             message: "Failed to retrieve faculty."
@@ -108,16 +138,18 @@ export const getFaculty = async (req, res) => {
     }
 };
 
+// UPDATE FACULTY
 export const updateFaculty = async (req, res) => {
-    const { facultyName, deanID } = req.body;
+    const { facultyName, deanID, registrationPrefix } = req.body;
 
     if (
         facultyName === undefined &&
-        deanID === undefined
+        deanID === undefined &&
+        registrationPrefix === undefined
     ) {
         return res.status(400).json({
             success: false,
-            message: "Provide facultyName or deanID to update."
+            message: "Provide at least one faculty field to update."
         });
     }
 
@@ -138,8 +170,21 @@ export const updateFaculty = async (req, res) => {
     ) {
         return res.status(400).json({
             success: false,
-            message: "deanID must be a string or null."
+            message: "Dean ID must be a string or null."
         });
+    }
+
+    let normalizedPrefix;
+
+    if (registrationPrefix !== undefined) {
+        normalizedPrefix = normalizePrefix(registrationPrefix);
+
+        if (!validPrefix(normalizedPrefix)) {
+            return res.status(400).json({
+                success: false,
+                message: "Registration prefix must contain 1 to 3 letters only."
+            });
+        }
     }
 
     try {
@@ -159,7 +204,11 @@ export const updateFaculty = async (req, res) => {
         }
 
         if (deanID !== undefined) {
-            changes.deanID = deanID?.trim() || null;
+            changes.deanID = clean(deanID).toUpperCase() || null;
+        }
+
+        if (normalizedPrefix !== undefined) {
+            changes.registrationPrefix = normalizedPrefix;
         }
 
         await faculty.update(changes);
@@ -171,7 +220,10 @@ export const updateFaculty = async (req, res) => {
         });
     } catch (error) {
         console.error("Update faculty error:", error);
-        return res.status(500).json({
+
+        return res.status(
+            error.name === "SequelizeForeignKeyConstraintError" ? 400 : 500
+        ).json({
             success: false,
             message: "Failed to update faculty.",
             error: error.message
@@ -179,6 +231,7 @@ export const updateFaculty = async (req, res) => {
     }
 };
 
+// DELETE FACULTY SAFELY
 export const deleteFaculty = async (req, res) => {
     try {
         const faculty = await Faculty.findByPk(req.params.facultyID);
@@ -210,6 +263,7 @@ export const deleteFaculty = async (req, res) => {
         });
     } catch (error) {
         console.error("Delete faculty error:", error);
+
         return res.status(500).json({
             success: false,
             message: "Failed to delete faculty.",
