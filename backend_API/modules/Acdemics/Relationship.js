@@ -15,7 +15,21 @@ import {UnitOfferingContent} from "./unitOfferingContent.js"
 import {UnitEnrollment} from "./unitEnrollment.js"
 import {Schedule} from "./schedule.js"
 import {ScheduleCourse} from "./scheduleCourse.js"
+import { CourseRegistrationSequence } from "./courseRegistrationSequence.js";
 
+
+// Course registration number sequence
+Course.hasOne(CourseRegistrationSequence, {
+  foreignKey: "courseID",
+  onDelete: "RESTRICT",
+  onUpdate: "CASCADE",
+});
+
+CourseRegistrationSequence.belongsTo(Course, {
+  foreignKey: "courseID",
+  onDelete: "RESTRICT",
+  onUpdate: "CASCADE",
+});
 
 // Define relationships between models
 

@@ -2,6 +2,7 @@ import express from "express";
 import { Server } from "socket.io";
 import http from "http";
 import { Op } from "sequelize";
+import { sequelize } from "./config/sequelizeDB.js";
 import jwt from 'jsonwebtoken';
 import { attachSocketIO } from "./middlewares/socket.js"
 import {startClassAcademicProgressScheduler} from "./middlewares/academicProgression.js";
@@ -252,7 +253,26 @@ app.use("/api/events", eventRoutes);
 app.use("/api/announcment", annoncmentRoutes);
 app.use("/api/chats", chatRoutes);
 
-server.listen(3000, "0.0.0.0", () => {
-    console.log("Server running on port 3000");
-    startClassAcademicProgressScheduler();
-});
+async function startServer() {
+  try {
+    console.log("Connecting to TukCompass database...");
+
+    await sequelize.authenticate();
+    console.log("Database connection established.");
+
+    // Creates missing tables. Does not alter existing columns or delete data.
+    await sequelize.sync();
+    console.log("Database models synchronized.");
+
+    server.listen(3000, "0.0.0.0", () => {
+      console.log("Server running on port 3000");
+
+      startClassAcademicProgressScheduler();
+    });
+  } catch (error) {
+    console.error("Server startup failed:", error);
+    process.exit(1);
+  }
+}
+
+startServer();
