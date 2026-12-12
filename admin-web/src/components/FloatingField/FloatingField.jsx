@@ -13,10 +13,15 @@ function FloatingField({
   minLength,
   rightElement,
 }) {
-  const hasValue = value !== undefined && value !== null && value !== "";
+  const hasValue =
+    value !== undefined &&
+    value !== null &&
+    String(value) !== "";
 
   return (
-    <label className={`floating-field ${hasValue ? "has-value" : ""}`}>
+    <label
+      className={`floating-field ${hasValue ? "has-value" : ""}`}
+    >
       {type === "select" ? (
         <select
           name={name}
@@ -30,7 +35,10 @@ function FloatingField({
           </option>
 
           {options.map((option) => (
-            <option key={option.value} value={option.value}>
+            <option
+              key={option.value}
+              value={option.value}
+            >
               {option.label}
             </option>
           ))}
@@ -63,4 +71,3 @@ function FloatingField({
 }
 
 export default FloatingField;
-

@@ -40,6 +40,12 @@ export const schoolConfig = {
   idKey: "schoolID",
   nameKey: "schoolName",
 
+  filters: {
+    type: "faculty-chips",
+    lookupKey: "faculties",
+    param: "facultyID",
+  },
+
   lookups: [
     {
       key: "faculties",
@@ -89,12 +95,26 @@ export const departmentConfig = {
   idKey: "departmentID",
   nameKey: "departmentName",
 
+  filters: {
+    type: "faculty-school",
+    facultyLookupKey: "faculties",
+    schoolLookupKey: "schools",
+    schoolParam: "schoolID",
+  },
+
   lookups: [
+    {
+      key: "faculties",
+      endpoint: "/faculty",
+      valueKey: "facultyID",
+      labelKey: "facultyName",
+    },
     {
       key: "schools",
       endpoint: "/school",
       valueKey: "schoolID",
       labelKey: "schoolName",
+      parentKey: "facultyID",
     },
   ],
 
