@@ -148,3 +148,48 @@ export const departmentConfig = {
     { key: "schoolID", label: "School ID" },
   ],
 };
+
+export const courseConfig = {
+  singular: "Course",
+  plural: "Courses",
+  description: "Create and manage academic courses under their departments.",
+  endpoint: "/course",
+  createPath: "/addCourse",
+  idKey: "courseID",
+  nameKey: "courseName",
+
+  lookups: [
+    {
+      key: "departments",
+      endpoint: "/department",
+      valueKey: "departmentID",
+      labelKey: "departmentName",
+    },
+  ],
+
+  fields: [
+    {
+      key: "courseID",
+      label: "Course ID",
+      required: true,
+    },
+    {
+      key: "courseName",
+      label: "Course name",
+      required: true,
+    },
+    {
+      key: "departmentID",
+      label: "Parent department",
+      type: "select",
+      optionsKey: "departments",
+      required: true,
+    },
+  ],
+
+  tableColumns: [
+    { key: "courseID", label: "Course ID" },
+    { key: "courseName", label: "Course name" },
+    { key: "departmentID", label: "Department ID" },
+  ],
+};

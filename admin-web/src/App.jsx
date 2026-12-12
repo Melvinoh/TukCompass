@@ -36,6 +36,7 @@ import AdminSignup from "./pages/AdminSignup/AdminSignup";
 import Faculties from "./pages/Faculties/Faculties";
 import Schools from "./pages/Schools/Schools";
 import Departments from "./pages/Departments/Departments";
+import Courses from "./pages/Courses/Courses";
 
 import {
   getAdminUser,
@@ -109,6 +110,7 @@ function DashboardLayout() {
 
   const [activePage, setActivePage] = useState("Dashboard");
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
   const [darkMode, setDarkMode] = useState(() => {
     return localStorage.getItem("tukcompass-theme") === "dark";
   });
@@ -128,6 +130,46 @@ function DashboardLayout() {
   const handleLogout = () => {
     logoutAdmin();
     navigate("/login", { replace: true });
+  };
+
+  const renderActivePage = () => {
+    switch (activePage) {
+      case "Dashboard":
+        return <Dashboard />;
+
+      case "Faculties":
+        return <Faculties />;
+
+      case "Schools":
+        return <Schools />;
+
+      case "Departments":
+        return <Departments />;
+
+      case "Courses":
+        return <Courses />;
+
+      default:
+        return (
+          <div className="page-placeholder">
+            <div className="placeholder-icon">
+              <Leaf size={30} />
+            </div>
+
+            <h2>{activePage}</h2>
+
+            <p>
+              This management module will be implemented in its own page.
+            </p>
+
+            <span>Coming during the implementation process</span>
+
+            <button onClick={() => handleNavigate("Dashboard")}>
+              Return to dashboard
+            </button>
+          </div>
+        );
+    }
   };
 
   return (
@@ -151,34 +193,7 @@ function DashboardLayout() {
         />
 
         <div className="page-content">
-          {activePage === "Dashboard" ? (
-              <Dashboard />
-            ) : activePage === "Faculties" ? (
-              <Faculties />
-            ) : activePage === "Schools" ? (
-              <Schools />
-            ) : activePage === "Departments" ? (
-              <Departments />
-            ) : (
-              <div className="page-placeholder">
-                <div className="placeholder-icon">
-                  <Leaf size={30} />
-                </div>
-            
-                <h2>{activePage}</h2>
-            
-                <p>
-                  This management module will be implemented in its own page.
-                </p>
-            
-                <span>Coming during the implementation process</span>
-            
-                <button onClick={() => handleNavigate("Dashboard")}>
-                  Return to dashboard
-                </button>
-              </div>
-            )
-          }
+          {renderActivePage()}
         </div>
       </main>
     </div>
