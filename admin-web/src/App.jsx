@@ -37,6 +37,7 @@ import Faculties from "./pages/Faculties/Faculties";
 import Schools from "./pages/Schools/Schools";
 import Departments from "./pages/Departments/Departments";
 import Courses from "./pages/Courses/Courses";
+import PeopleRegistration from "./pages/PeopleRegistration/PeopleRegistration";
 
 import {
   getAdminUser,
@@ -45,6 +46,7 @@ import {
 } from "./services/authService";
 
 import "./index.css";
+
 
 const navigation = [
   {
@@ -97,6 +99,7 @@ const navigation = [
   },
 ];
 
+
 function ProtectedRoute({ children }) {
   if (!isAdminLoggedIn()) {
     return <Navigate to="/login" replace />;
@@ -104,6 +107,7 @@ function ProtectedRoute({ children }) {
 
   return children;
 }
+
 
 function DashboardLayout() {
   const navigate = useNavigate();
@@ -148,6 +152,15 @@ function DashboardLayout() {
 
       case "Courses":
         return <Courses />;
+
+      case "Students":
+        return <PeopleRegistration role="student" />;
+
+      case "Lecturers":
+        return <PeopleRegistration role="lecturer" />;
+
+      case "Administrators":
+        return <PeopleRegistration role="admin" />;
 
       default:
         return (
@@ -200,6 +213,7 @@ function DashboardLayout() {
   );
 }
 
+
 function AppRoutes() {
   return (
     <Routes>
@@ -241,6 +255,7 @@ function AppRoutes() {
     </Routes>
   );
 }
+
 
 function App() {
   return (
