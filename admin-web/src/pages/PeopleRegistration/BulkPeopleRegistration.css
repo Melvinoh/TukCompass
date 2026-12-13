@@ -1,0 +1,198 @@
+.bulk-people-card {
+  min-width: 0;
+
+.bulk-import-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 15px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  background: var(--background);
+}
+
+.bulk-import-description {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  min-width: 0;
+  color: var(--primary);
+}
+
+.bulk-import-description > div {
+  min-width: 0;
+}
+
+.bulk-import-description strong {
+  display: block;
+  color: var(--text);
+  font-size: 11px;
+}
+
+.bulk-import-description p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.bulk-import-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bulk-hidden-file-input {
+  display: none;
+}
+
+.bulk-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.bulk-section-heading h3 {
+  margin: 0 0 5px;
+}
+
+.bulk-section-heading p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.bulk-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  min-height: 27px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--background);
+  color: var(--primary);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.bulk-people-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.bulk-person-row {
+  min-width: 0;
+  padding: 15px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background);
+}
+
+.bulk-person-row-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.bulk-person-row-heading strong {
+  color: var(--text);
+  font-size: 11px;
+}
+
+.bulk-remove-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: #b65a45;
+  font-family: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.bulk-remove-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.bulk-add-row-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  margin-top: 13px;
+  padding: 0 12px;
+  border: 1px dashed var(--primary);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--primary);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.bulk-add-row-button:hover {
+  background: var(--primary-light);
+}
+
+.bulk-add-row-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.people-registration-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dark-theme .bulk-import-panel,
+.dark-theme .bulk-person-row {
+  background: var(--background);
+}
+
+@media (max-width: 700px) {
+  .bulk-import-panel {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .bulk-import-actions {
+    width: 100%;
+  }
+
+  .bulk-import-actions button {
+    flex: 1;
+  }
+}
+
+@media (max-width: 600px) {
+  .bulk-person-row {
+    padding: 12px 10px;
+  }
+
+  .people-registration-buttons {
+    width: 100%;
+  }
+
+  .people-registration-buttons button {
+    flex: 1;
+    padding: 0 9px;
+    font-size: 10px;
+  }
+}

@@ -6,7 +6,6 @@ import {
 
 import {
   createPerson,
-  getPeople,
   getPerson,
   updatePerson,
   updatePersonStatus,
@@ -15,6 +14,15 @@ import {
   getCourseOptions,
   getClassOptions,
 } from "../../controllers/academics/peopleControllers.js";
+
+import {
+  getPeople,
+  getSchoolOptions,
+} from "../../controllers/academics/peopleListController.js";
+
+import {
+  createPeopleBulk,
+} from "../../controllers/academics/bulkPeopleController.js";
 
 import { upload } from "../../middlewares/upload.js";
 
@@ -25,7 +33,7 @@ import {
 
 const router = express.Router();
 
-// People Management: administrators only.
+// Administrator-only account creation.
 router.post(
   "/admin-create",
   authenticate,
@@ -33,6 +41,14 @@ router.post(
   createPerson
 );
 
+router.post(
+  "/admin-create/bulk",
+  authenticate,
+  authorizeRoles("admin"),
+  createPeopleBulk
+);
+
+// People list, details and CRUD.
 router.get(
   "/people",
   authenticate,
@@ -68,7 +84,14 @@ router.delete(
   deactivatePerson
 );
 
-// Separate dropdown options: administrators only.
+// Academic dropdown options.
+router.get(
+  "/options/schools",
+  authenticate,
+  authorizeRoles("admin"),
+  getSchoolOptions
+);
+
 router.get(
   "/options/departments",
   authenticate,
@@ -90,7 +113,7 @@ router.get(
   getClassOptions
 );
 
-// Existing authenticated-user features remain available to all roles.
+// Existing authenticated-user profile and contact features.
 router.patch(
   "/updateUser",
   authenticate,

@@ -14,6 +14,7 @@ import {
   Network,
   BookOpen,
   BookMarked,
+  Layers,
   Users,
   UserRound,
   ShieldCheck,
@@ -37,6 +38,7 @@ import Faculties from "./pages/Faculties/Faculties";
 import Schools from "./pages/Schools/Schools";
 import Departments from "./pages/Departments/Departments";
 import Courses from "./pages/Courses/Courses";
+import Classes from "./pages/Classes/Classes";
 import PeopleRegistration from "./pages/PeopleRegistration/PeopleRegistration";
 
 import {
@@ -62,6 +64,7 @@ const navigation = [
       { name: "Schools", icon: Building2 },
       { name: "Departments", icon: Network },
       { name: "Courses", icon: BookOpen },
+      { name: "Classes", icon: Layers },
       { name: "Units", icon: BookMarked },
     ],
   },
@@ -152,6 +155,9 @@ function DashboardLayout() {
 
       case "Courses":
         return <Courses />;
+
+      case "Classes":
+        return <Classes />;
 
       case "Students":
         return <PeopleRegistration role="student" />;

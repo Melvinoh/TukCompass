@@ -8,6 +8,83 @@ import {
 } from "../../middlewares/academicProgression.js";
 
 
+const normalizeClassRecord = (item, index) => {
+    const classID =
+        typeof item.classID === "string"
+            ? item.classID.trim().toUpperCase()
+            : "";
+
+    const courseID =
+        typeof item.courseID === "string"
+            ? item.courseID.trim().toUpperCase()
+            : "";
+
+    const enrolmentYear = Number(item.enrolmentYear);
+
+    const completionYear =
+        item.completionYear === undefined ||
+        item.completionYear === null ||
+        item.completionYear === ""
+            ? null
+            : Number(item.completionYear);
+
+    if (!classID) {
+        throw new Error(`Record ${index + 1}: Class ID is required.`);
+    }
+
+    if (!courseID) {
+        throw new Error(`Record ${index + 1}: Course is required.`);
+    }
+
+    if (
+        !Number.isInteger(enrolmentYear) ||
+        enrolmentYear < 1900
+    ) {
+        throw new Error(
+            `Record ${index + 1}: Enter a valid enrolment year.`
+        );
+    }
+
+    if (
+        completionYear !== null &&
+        (
+            !Number.isInteger(completionYear) ||
+            completionYear < enrolmentYear
+        )
+    ) {
+        throw new Error(
+            `Record ${index + 1}: Completion year must be valid and cannot be earlier than enrolment year.`
+        );
+    }
+
+    if (
+        item.classRep !== undefined &&
+        item.classRep !== null &&
+        typeof item.classRep !== "string"
+    ) {
+        throw new Error(
+            `Record ${index + 1}: Invalid class representative user ID.`
+        );
+    }
+
+    const calendar = getYearSemister(
+        enrolmentYear,
+        completionYear
+    );
+
+    return {
+        classID,
+        courseID,
+        classRep: item.classRep?.trim() || null,
+        enrolmentYear,
+        completionYear,
+        currentYear: calendar.Year,
+        currentSem: calendar.semister,
+        academicYear: calendar.academicYear
+    };
+};
+
+
 export const addClass = async (req, res) => {
     const {
         classID,
@@ -32,6 +109,7 @@ export const addClass = async (req, res) => {
     if (
         completionYear !== undefined &&
         completionYear !== null &&
+        completionYear !== "" &&
         (
             !Number.isInteger(Number(completionYear)) ||
             Number(completionYear) < Number(enrolmentYear)
@@ -44,28 +122,18 @@ export const addClass = async (req, res) => {
     }
 
     try {
-        // Calculate the current academic progression.
-        const calendar = getYearSemister(
-            Number(enrolmentYear),
-            completionYear ? Number(completionYear) : null
-        );
+        const normalized = normalizeClassRecord(req.body, 0);
 
-        const newClass = await Class.create({
-            classID: classID.trim().toUpperCase(),
-            courseID: courseID.trim().toUpperCase(),
+        const course = await Course.findByPk(normalized.courseID);
 
-            classRep: classRep?.trim() || null,
+        if (!course) {
+            return res.status(400).json({
+                success: false,
+                message: `Course ${normalized.courseID} does not exist.`
+            });
+        }
 
-            enrolmentYear: Number(enrolmentYear),
-
-            completionYear: completionYear
-                ? Number(completionYear)
-                : null,
-
-            currentYear: calendar.Year,
-            currentSem: calendar.semister,
-            academicYear: calendar.academicYear
-        });
+        const newClass = await Class.create(normalized);
 
         return res.status(201).json({
             success: true,
@@ -78,15 +146,136 @@ export const addClass = async (req, res) => {
 
         return res.status(
             error.name === "SequelizeUniqueConstraintError" ? 409 :
-            error.name === "SequelizeForeignKeyConstraintError" ? 400 : 500
+            error.name === "SequelizeForeignKeyConstraintError" ? 400 :
+            error.message?.startsWith("Record") ? 400 : 500
         ).json({
             success: false,
-            message: "Failed to create class.",
-            error: error.message
+            message: error.message || "Failed to create class."
         });
     }
 };
 
+
+export const addClassesBulk = async (req, res) => {
+    const { items } = req.body;
+
+    if (!Array.isArray(items) || items.length === 0) {
+        return res.status(400).json({
+            success: false,
+            message: "Submit at least one class in the items array."
+        });
+    }
+
+    if (items.length > 100) {
+        return res.status(400).json({
+            success: false,
+            message: "You can create a maximum of 100 classes per batch."
+        });
+    }
+
+    let transaction;
+
+    try {
+        const normalizedRows = items.map((item, index) => {
+            if (!item || typeof item !== "object" || Array.isArray(item)) {
+                throw new Error(`Record ${index + 1}: Invalid class record.`);
+            }
+
+            return normalizeClassRecord(item, index);
+        });
+
+        // Prevent duplicates inside the submitted batch.
+        const submittedIDs = normalizedRows.map(row => row.classID);
+        const uniqueIDs = new Set(submittedIDs);
+
+        if (uniqueIDs.size !== submittedIDs.length) {
+            return res.status(409).json({
+                success: false,
+                message: "The batch contains duplicate class IDs. Each class ID must be unique."
+            });
+        }
+
+        transaction = await sequelize.transaction();
+
+        // Validate all courses before creating any classes.
+        const courseIDs = [
+            ...new Set(normalizedRows.map(row => row.courseID))
+        ];
+
+        const existingCourses = await Course.findAll({
+            where: {
+                courseID: {
+                    [Op.in]: courseIDs
+                }
+            },
+            attributes: ["courseID"],
+            transaction
+        });
+
+        const existingCourseIDs = new Set(
+            existingCourses.map(course => course.courseID)
+        );
+
+        const missingCourses = courseIDs.filter(
+            courseID => !existingCourseIDs.has(courseID)
+        );
+
+        if (missingCourses.length > 0) {
+            await transaction.rollback();
+            transaction = null;
+
+            return res.status(400).json({
+                success: false,
+                message: "Some selected courses do not exist.",
+                missingCourses
+            });
+        }
+
+        // One transaction ensures the batch is all-or-nothing.
+        const createdClasses = await Class.bulkCreate(
+            normalizedRows,
+            {
+                transaction,
+                validate: true,
+                returning: true
+            }
+        );
+
+        await transaction.commit();
+        transaction = null;
+
+        return res.status(201).json({
+            success: true,
+            message: `${createdClasses.length} classes created successfully.`,
+            createdCount: createdClasses.length,
+            data: createdClasses
+        });
+
+    } catch (error) {
+        if (transaction) {
+            await transaction.rollback();
+        }
+
+        console.error("Bulk class creation error:", error);
+
+        const isConflict =
+            error.name === "SequelizeUniqueConstraintError" ||
+            error.name === "SequelizeBulkRecordError";
+
+        const isValidationError =
+            error.message?.startsWith("Record") ||
+            error.name === "SequelizeValidationError";
+
+        return res.status(
+            isConflict ? 409 :
+            isValidationError ||
+            error.name === "SequelizeForeignKeyConstraintError" ? 400 : 500
+        ).json({
+            success: false,
+            message: error.message || "Bulk class creation failed. No classes were created."
+        });
+    }
+};
 
 
 export const getClasses = async (req, res) => {
@@ -236,7 +425,6 @@ export const updateClass = async (req, res) => {
 
         const changes = {};
 
-        // Update course.
         if (courseID !== undefined) {
             if (
                 typeof courseID !== "string" ||
@@ -248,10 +436,19 @@ export const updateClass = async (req, res) => {
                 });
             }
 
-            changes.courseID = courseID.trim().toUpperCase();
+            const normalizedCourseID = courseID.trim().toUpperCase();
+            const course = await Course.findByPk(normalizedCourseID);
+
+            if (!course) {
+                return res.status(400).json({
+                    success: false,
+                    message: `Course ${normalizedCourseID} does not exist.`
+                });
+            }
+
+            changes.courseID = normalizedCourseID;
         }
 
-        // Update class representative.
         if (classRep !== undefined) {
             if (
                 classRep !== null &&
@@ -266,7 +463,6 @@ export const updateClass = async (req, res) => {
             changes.classRep = classRep?.trim() || null;
         }
 
-        // Determine the enrolment year to use.
         const newEnrolmentYear = enrolmentYear !== undefined
             ? Number(enrolmentYear)
             : Number(classData.enrolmentYear);
@@ -288,16 +484,15 @@ export const updateClass = async (req, res) => {
             changes.enrolmentYear = newEnrolmentYear;
         }
 
-        // Determine the completion year to use.
         const newCompletionYear = completionYear !== undefined
-            ? completionYear === null
+            ? completionYear === null || completionYear === ""
                 ? null
                 : Number(completionYear)
             : classData.completionYear;
 
         if (
             completionYear !== undefined &&
-            completionYear !== null &&
+            newCompletionYear !== null &&
             (
                 !Number.isInteger(newCompletionYear) ||
                 newCompletionYear < newEnrolmentYear
@@ -313,8 +508,6 @@ export const updateClass = async (req, res) => {
             changes.completionYear = newCompletionYear;
         }
 
-        // Recalculate academic progression whenever
-        // enrolmentYear or completionYear changes.
         if (
             enrolmentYear !== undefined ||
             completionYear !== undefined
@@ -364,8 +557,6 @@ export const deleteClass = async (req, res) => {
             });
         }
 
-        // Check whether students are still assigned
-        // to this class before allowing deletion.
         const studentRecords = await sequelize.query(
             `SELECT COUNT(*) AS total
              FROM students_tb
@@ -386,9 +577,7 @@ export const deleteClass = async (req, res) => {
         if (studentCount > 0) {
             return res.status(409).json({
                 success: false,
-
                 message: "This class has registered students. Reassign them before deleting the class.",
-
                 linkedStudents: studentCount
             });
         }
@@ -405,9 +594,7 @@ export const deleteClass = async (req, res) => {
 
         return res.status(409).json({
             success: false,
-
             message: "Could not delete class. It may still be referenced by other records.",
-
             error: error.message
         });
     }

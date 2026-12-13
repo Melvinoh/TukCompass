@@ -259,3 +259,83 @@ export const courseConfig = {
         }
     ]
 };
+
+export const classConfig = {
+    singular: "Class",
+    plural: "Classes",
+    description: "Create and manage course cohorts, enrolment years and academic progression.",
+    endpoint: "/class",
+    createPath: "/addClass",
+    idKey: "classID",
+    nameKey: "classID",
+
+    lookups: [
+        {
+            key: "courses",
+            endpoint: "/course",
+            valueKey: "courseID",
+            labelKey: "courseName"
+        }
+    ],
+
+    fields: [
+        {
+            key: "classID",
+            label: "Class ID",
+            required: true
+        },
+        {
+            key: "courseID",
+            label: "Course",
+            type: "select",
+            optionsKey: "courses",
+            required: true
+        },
+        {
+            key: "classRep",
+            label: "Class representative user ID (optional)"
+        },
+        {
+            key: "enrolmentYear",
+            label: "Enrolment year",
+            type: "number",
+            required: true
+        },
+        {
+            key: "completionYear",
+            label: "Completion year (optional)",
+            type: "number"
+        }
+    ],
+
+    tableColumns: [
+        {
+            key: "classID",
+            label: "Class ID"
+        },
+        {
+            key: "courseID",
+            label: "Course ID"
+        },
+        {
+            key: "enrolmentYear",
+            label: "Enrolment year"
+        },
+        {
+            key: "completionYear",
+            label: "Completion year"
+        },
+        {
+            key: "currentYear",
+            label: "Current year"
+        },
+        {
+            key: "currentSem",
+            label: "Current semester"
+        },
+        {
+            key: "academicYear",
+            label: "Academic year"
+        }
+    ]
+};

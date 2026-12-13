@@ -1,0 +1,129 @@
+.people-student-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  padding: 15px;
+  margin-bottom: 17px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background);
+}
+
+.people-school-filter {
+  width: min(100%, 340px);
+}
+
+.people-filter-label {
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.people-course-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.people-course-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: 0.16s ease;
+}
+
+.people-course-chip:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.people-course-chip.selected {
+  border-color: var(--primary);
+  background: var(--primary-light);
+  color: var(--primary);
+}
+
+.people-course-chip:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.people-filter-empty {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.people-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 15px;
+  margin-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.people-pagination-info,
+.people-pagination-controls {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.people-pagination-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.people-pagination-controls button {
+  display: grid;
+  width: 31px;
+  height: 31px;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.people-pagination-controls button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.dark-theme .people-student-filters {
+  background: var(--background);
+}
+
+.dark-theme .people-course-chip.selected {
+  background: var(--primary-light);
+  color: var(--primary);
+}
+
+@media (max-width: 600px) {
+  .people-student-filters {
+    padding: 12px;
+  }
+
+  .people-pagination {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .people-pagination-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+}

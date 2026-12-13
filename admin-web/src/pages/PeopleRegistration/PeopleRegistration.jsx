@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   UserPlus,
   Users,
@@ -10,11 +10,13 @@ import {
   CheckCircle2,
   ArrowLeft,
   Save,
+  Upload,
 } from "lucide-react";
 
 import api from "../../services/api";
 import FloatingField from "../../components/FloatingField/FloatingField";
 import PeopleTable from "./PeopleTable";
+import BulkPeopleRegistration from "./BulkPeopleRegistration";
 import { peopleConfig } from "../../config/peopleConfig";
 
 import "./PeopleRegistration.css";
@@ -43,28 +45,43 @@ function PeopleRegistration({ role = "student" }) {
   const details = peopleConfig.roles[role] || peopleConfig.roles.student;
   const PageIcon = roleIcons[role] || Users;
 
+  const isStudent = role === "student";
+  const isLecturer = role === "lecturer";
+  const isAdmin = role === "admin";
+
   const [records, setRecords] = useState([]);
   const [departments, setDepartments] = useState([]);
   const [courses, setCourses] = useState([]);
   const [classes, setClasses] = useState([]);
+  const [schools, setSchools] = useState([]);
 
   const [form, setForm] = useState(() => emptyForm(role));
   const [editingID, setEditingID] = useState(null);
 
   const [formOpen, setFormOpen] = useState(false);
+  const [bulkOpen, setBulkOpen] = useState(false);
+
   const [loading, setLoading] = useState(false);
   const [loadingOptions, setLoadingOptions] = useState(false);
   const [saving, setSaving] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({
+    page: 1,
+    limit: peopleConfig.pageSize,
+    total: 0,
+    totalPages: 0,
+  });
+
+  const [selectedSchool, setSelectedSchool] = useState("");
+  const [selectedCourse, setSelectedCourse] = useState("");
+
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [createdAccount, setCreatedAccount] = useState(null);
 
-  const isStudent = role === "student";
-  const isLecturer = role === "lecturer";
-  const isAdmin = role === "admin";
   const isEditing = editingID !== null;
 
   const loadPeople = useCallback(async () => {
@@ -72,15 +89,35 @@ function PeopleRegistration({ role = "student" }) {
       setLoading(true);
       setError("");
 
+      const params = {
+        role,
+        search: search.trim() || undefined,
+        page,
+        limit: peopleConfig.pageSize,
+      };
+
+      if (isStudent && selectedSchool) {
+        params.schoolID = selectedSchool;
+      }
+
+      if (isStudent && selectedCourse) {
+        params.courseID = selectedCourse;
+      }
+
       const response = await api.get(peopleConfig.endpoint, {
-        params: {
-          role,
-          search: search.trim() || undefined,
-          limit: 200,
-        },
+        params,
       });
 
       setRecords(response.data.data || []);
+
+      setPagination(
+        response.data.pagination || {
+          page,
+          limit: peopleConfig.pageSize,
+          total: 0,
+          totalPages: 0,
+        }
+      );
     } catch (err) {
       setError(
         err.response?.data?.message || "Unable to load accounts."
@@ -88,7 +125,14 @@ function PeopleRegistration({ role = "student" }) {
     } finally {
       setLoading(false);
     }
-  }, [role, search]);
+  }, [
+    role,
+    search,
+    page,
+    isStudent,
+    selectedSchool,
+    selectedCourse,
+  ]);
 
   const loadDepartments = useCallback(async () => {
     try {
@@ -113,6 +157,29 @@ function PeopleRegistration({ role = "student" }) {
     }
   }, []);
 
+  const loadSchools = useCallback(async () => {
+    try {
+      setLoadingOptions(true);
+
+      const response = await api.get(
+        peopleConfig.options.schools
+      );
+
+      setSchools(
+        (response.data.data || []).map((item) => ({
+          value: item.schoolID,
+          label: item.schoolName,
+        }))
+      );
+    } catch (err) {
+      setError(
+        err.response?.data?.message || "Unable to load schools."
+      );
+    } finally {
+      setLoadingOptions(false);
+    }
+  }, []);
+
   const loadCourses = useCallback(async (departmentID) => {
     if (!departmentID) {
       setCourses([]);
@@ -123,9 +190,10 @@ function PeopleRegistration({ role = "student" }) {
       setLoadingOptions(true);
       setError("");
 
-      const response = await api.get(peopleConfig.options.courses, {
-        params: { departmentID },
-      });
+      const response = await api.get(
+        peopleConfig.options.courses,
+        { params: { departmentID } }
+      );
 
       setCourses(
         (response.data.data || []).map((item) => ({
@@ -153,9 +221,10 @@ function PeopleRegistration({ role = "student" }) {
       setLoadingOptions(true);
       setError("");
 
-      const response = await api.get(peopleConfig.options.classes, {
-        params: { courseID },
-      });
+      const response = await api.get(
+        peopleConfig.options.classes,
+        { params: { courseID } }
+      );
 
       setClasses(
         (response.data.data || []).map((item) => ({
@@ -176,6 +245,64 @@ function PeopleRegistration({ role = "student" }) {
     }
   }, []);
 
+  const loadSchoolCourses = useCallback(async (schoolID) => {
+    if (!schoolID) {
+      setCourses([]);
+      return;
+    }
+
+    try {
+      setLoadingOptions(true);
+      setError("");
+
+      const departmentResponse = await api.get(
+        peopleConfig.options.departments
+      );
+
+      const schoolDepartments = (
+        departmentResponse.data.data || []
+      ).filter(
+        (department) =>
+          String(department.schoolID) === String(schoolID)
+      );
+
+      const courseResponses = await Promise.all(
+        schoolDepartments.map((department) =>
+          api.get(peopleConfig.options.courses, {
+            params: {
+              departmentID: department.departmentID,
+            },
+          })
+        )
+      );
+
+      const courseMap = new Map();
+
+      courseResponses.forEach((response) => {
+        (response.data.data || []).forEach((course) => {
+          courseMap.set(course.courseID, {
+            value: course.courseID,
+            label: course.courseName,
+          });
+        });
+      });
+
+      setCourses(
+        Array.from(courseMap.values()).sort((a, b) =>
+          a.label.localeCompare(b.label)
+        )
+      );
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+          "Unable to load courses for this school."
+      );
+      setCourses([]);
+    } finally {
+      setLoadingOptions(false);
+    }
+  }, []);
+
   useEffect(() => {
     loadPeople();
   }, [loadPeople]);
@@ -183,23 +310,31 @@ function PeopleRegistration({ role = "student" }) {
   useEffect(() => {
     setForm(emptyForm(role));
     setFormOpen(false);
+    setBulkOpen(false);
     setEditingID(null);
+
     setDepartments([]);
     setCourses([]);
     setClasses([]);
+    setSchools([]);
+
+    setSearch("");
+    setPage(1);
+    setSelectedSchool("");
+    setSelectedCourse("");
+
     setCreatedAccount(null);
     setError("");
     setNotice("");
 
+    if (role === "student") {
+      loadSchools();
+    }
+
     if (role === "student" || role === "lecturer") {
       loadDepartments();
     }
-  }, [role, loadDepartments]);
-
-  const departmentOptions = useMemo(
-    () => departments,
-    [departments]
-  );
+  }, [role, loadDepartments, loadSchools]);
 
   const updateField = (key, value) => {
     setForm((previous) => ({
@@ -217,11 +352,22 @@ function PeopleRegistration({ role = "student" }) {
     setError("");
     setNotice("");
     setShowPassword(false);
+    setBulkOpen(false);
     setFormOpen(true);
+  };
+
+  const openBulkForm = () => {
+    setFormOpen(false);
+    setEditingID(null);
+    setBulkOpen(true);
+    setError("");
+    setNotice("");
+    setCreatedAccount(null);
   };
 
   const closeForm = () => {
     setFormOpen(false);
+    setBulkOpen(false);
     setEditingID(null);
     setForm(emptyForm(role));
     setCourses([]);
@@ -232,6 +378,7 @@ function PeopleRegistration({ role = "student" }) {
 
   const startEdit = (record) => {
     setEditingID(record.userID);
+
     setForm({
       ...emptyForm(role),
       fname: record.fname || "",
@@ -239,9 +386,11 @@ function PeopleRegistration({ role = "student" }) {
       email: record.email || "",
       mobile: record.mobile || "",
     });
+
     setCreatedAccount(null);
     setError("");
     setNotice("");
+    setBulkOpen(false);
     setFormOpen(true);
   };
 
@@ -250,12 +399,23 @@ function PeopleRegistration({ role = "student" }) {
       return "Enter the first name and surname.";
     }
 
+    if (form.fname.trim().length > 15 || form.sname.trim().length > 15) {
+      return "Names must not exceed 15 characters.";
+    }
+
     if (!form.email.trim()) {
       return "Email address is required.";
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
-      return "Enter a valid email address.";
+    if (
+      form.email.trim().length > 30 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())
+    ) {
+      return "Enter a valid email address of at most 30 characters.";
+    }
+
+    if (form.mobile.trim().length > 15) {
+      return "Mobile number must not exceed 15 characters.";
     }
 
     if (!isEditing) {
@@ -283,7 +443,9 @@ function PeopleRegistration({ role = "student" }) {
         return "Lecturer ID must follow this format: LCCI/00086.";
       }
 
-      if (!form.departmentID) return "Select the lecturer's department.";
+      if (!form.departmentID) {
+        return "Select the lecturer's department.";
+      }
     }
 
     if (!isEditing && isAdmin) {
@@ -369,6 +531,7 @@ function PeopleRegistration({ role = "student" }) {
       setClasses([]);
       setFormOpen(false);
 
+      setPage(1);
       await loadPeople();
     } catch (err) {
       setError(
@@ -422,7 +585,8 @@ function PeopleRegistration({ role = "student" }) {
       await loadPeople();
     } catch (err) {
       setError(
-        err.response?.data?.message || "Unable to change account status."
+        err.response?.data?.message ||
+          "Unable to change account status."
       );
     }
   };
@@ -457,6 +621,37 @@ function PeopleRegistration({ role = "student" }) {
     }
   };
 
+  const handleSchoolFilterChange = async (schoolID) => {
+    setSelectedSchool(schoolID);
+    setSelectedCourse("");
+    setPage(1);
+    setCourses([]);
+
+    if (schoolID) {
+      await loadSchoolCourses(schoolID);
+    }
+  };
+
+  const handleCourseFilterChange = (courseID) => {
+    setSelectedCourse(courseID);
+    setPage(1);
+  };
+
+  const handleSearchChange = (value) => {
+    setSearch(value);
+    setPage(1);
+  };
+
+  const handleBulkComplete = async (result) => {
+    setBulkOpen(false);
+    setNotice(
+      result.message || "Bulk registration completed successfully."
+    );
+    setCreatedAccount(null);
+    setPage(1);
+    await loadPeople();
+  };
+
   return (
     <div className="people-management">
       <section className="people-page-heading">
@@ -474,13 +669,16 @@ function PeopleRegistration({ role = "student" }) {
       {error && (
         <div className="people-alert people-error">
           <span>{error}</span>
-          <button type="button" onClick={() => setError("")}>×</button>
+          <button type="button" onClick={() => setError("")}>
+            ×
+          </button>
         </div>
       )}
 
       {notice && (
         <div className="people-alert people-success">
           <CheckCircle2 size={17} />
+
           <div>
             <strong>{notice}</strong>
 
@@ -490,36 +688,65 @@ function PeopleRegistration({ role = "student" }) {
               </div>
             )}
           </div>
-          <button type="button" onClick={() => setNotice("")}>×</button>
+
+          <button type="button" onClick={() => setNotice("")}>
+            ×
+          </button>
         </div>
       )}
 
-      {!formOpen ? (
+      {bulkOpen ? (
+        <BulkPeopleRegistration
+          role={role}
+          onCancel={closeForm}
+          onComplete={handleBulkComplete}
+        />
+      ) : !formOpen ? (
         <>
           <div className="people-page-actions">
             <div className="people-record-count">
-              <strong>{records.length}</strong>
-              <span>Accounts shown</span>
+              <strong>{pagination.total}</strong>
+              <span>Total matching accounts</span>
             </div>
 
-            <button
-              type="button"
-              className="people-primary-button"
-              onClick={openCreateForm}
-            >
-              <UserPlus size={17} />
-              {details.createLabel}
-            </button>
+            <div className="people-registration-buttons">
+              <button
+                type="button"
+                className="people-secondary-button"
+                onClick={openBulkForm}
+              >
+                <Upload size={16} />
+                Bulk register
+              </button>
+
+              <button
+                type="button"
+                className="people-primary-button"
+                onClick={openCreateForm}
+              >
+                <UserPlus size={17} />
+                {details.createLabel}
+              </button>
+            </div>
           </div>
 
           <PeopleTable
             records={records}
             loading={loading}
             search={search}
-            onSearchChange={setSearch}
+            onSearchChange={handleSearchChange}
             onRefresh={loadPeople}
             onEdit={startEdit}
             onDeactivate={handleDeactivate}
+            isStudent={isStudent}
+            schools={schools}
+            selectedSchool={selectedSchool}
+            onSchoolChange={handleSchoolFilterChange}
+            courses={courses}
+            selectedCourse={selectedCourse}
+            onCourseChange={handleCourseFilterChange}
+            pagination={pagination}
+            onPageChange={setPage}
           />
         </>
       ) : (
@@ -594,7 +821,7 @@ function PeopleRegistration({ role = "student" }) {
                     type="select"
                     value={form.departmentID}
                     onChange={handleDepartmentChange}
-                    options={departmentOptions}
+                    options={departments}
                     required
                   />
 
@@ -656,7 +883,7 @@ function PeopleRegistration({ role = "student" }) {
                     type="select"
                     value={form.departmentID}
                     onChange={(value) => updateField("departmentID", value)}
-                    options={departmentOptions}
+                    options={departments}
                     required
                   />
                 </div>
