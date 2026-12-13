@@ -1,10 +1,20 @@
 import express from "express";
-
 import {
-  userRegistration,
   updateUser,
   getContacts,
 } from "../../controllers/academics/registrationController.js";
+
+import {
+  createPerson,
+  getPeople,
+  getPerson,
+  updatePerson,
+  updatePersonStatus,
+  deactivatePerson,
+  getDepartmentOptions,
+  getCourseOptions,
+  getClassOptions,
+} from "../../controllers/academics/peopleController.js";
 
 import { upload } from "../../middlewares/upload.js";
 
@@ -13,35 +23,85 @@ import {
   authorizeRoles,
 } from "../../middlewares/Authenticate.js";
 
-import {
-  getSignupCourses,
-  getSignupDepartments,
-} from "../../controllers/academics/signupOptionsController.js";
-
 const router = express.Router();
 
-// Public registration: students and initial administrator signup.
-router.post("/signup", userRegistration);
-
-// Only an authenticated administrator can create accounts from the admin portal.
+// People Management: administrators only.
 router.post(
   "/admin-create",
   authenticate,
   authorizeRoles("admin"),
-  userRegistration
+  createPerson
+);
+
+router.get(
+  "/people",
+  authenticate,
+  authorizeRoles("admin"),
+  getPeople
+);
+
+router.get(
+  "/people/:userID",
+  authenticate,
+  authorizeRoles("admin"),
+  getPerson
+);
+
+router.put(
+  "/people/:userID",
+  authenticate,
+  authorizeRoles("admin"),
+  updatePerson
 );
 
 router.patch(
-  "/updateUser",
-  upload.single("file"),
+  "/people/:userID/status",
   authenticate,
+  authorizeRoles("admin"),
+  updatePersonStatus
+);
+
+router.delete(
+  "/people/:userID",
+  authenticate,
+  authorizeRoles("admin"),
+  deactivatePerson
+);
+
+// Separate dropdown options: administrators only.
+router.get(
+  "/options/departments",
+  authenticate,
+  authorizeRoles("admin"),
+  getDepartmentOptions
+);
+
+router.get(
+  "/options/courses",
+  authenticate,
+  authorizeRoles("admin"),
+  getCourseOptions
+);
+
+router.get(
+  "/options/classes",
+  authenticate,
+  authorizeRoles("admin"),
+  getClassOptions
+);
+
+// Existing authenticated-user features remain available to all roles.
+router.patch(
+  "/updateUser",
+  authenticate,
+  upload.single("file"),
   updateUser
 );
 
-router.get("/getContacts", authenticate, getContacts);
-
-// Public academic options for registration forms.
-router.get("/getCourses", getSignupCourses);
-router.get("/getDepartments", getSignupDepartments);
+router.get(
+  "/getContacts",
+  authenticate,
+  getContacts
+);
 
 export default router;

@@ -23,157 +23,128 @@ const registrationError = (message, statusCode = 400) => {
 
 
 const validateEnrolmentYear = (enrolmentYear) => {
-  const now = new Date();
-  const currentYear = now.getFullYear();
-  const currentMonth = now.getMonth() + 1;
-
-  // Academic year starts in September.
-  const latestAllowedYear =
-    currentMonth >= 9 ? currentYear : currentYear - 1;
-
-  const year = Number(enrolmentYear);
-
-  if (
-    !Number.isInteger(year) ||
-    year < 1900 ||
-    year > latestAllowedYear
-  ) {
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth() + 1;
+  
+    const latestAllowedYear =
+      currentMonth >= 9 ? currentYear : currentYear - 1;
+  
+    const year = Number(enrolmentYear);
+  
+    if ( !Number.isInteger(year) || year < 1900 || year > latestAllowedYear ) {
+      return {
+        valid: false,
+        message: `Invalid enrolment year. The latest allowed year is ${latestAllowedYear}.`,
+      };
+    }
+  
     return {
-      valid: false,
-      message: `Invalid enrolment year. The latest allowed year is ${latestAllowedYear}.`,
+      valid: true,
+      year,
     };
-  }
-
-  return {
-    valid: true,
-    year,
-  };
 };
-
 
 const validateManualUserID = (userID, role) => {
-  const normalizedID = String(userID || "")
-    .trim()
-    .toUpperCase();
-
-  const patterns = {
-    admin: /^A[A-Z]{3}\/\d{5}$/,
-    lecturer: /^L[A-Z]{3}\/\d{5}$/,
-  };
-
-  const pattern = patterns[role];
-
-  if (!pattern || !pattern.test(normalizedID)) {
-    return {
-      valid: false,
-      message:
-        role === "admin"
-          ? "Invalid administrator ID. Expected format: ACCI/00045."
-          : "Invalid lecturer ID. Expected format: LCCI/00086.",
+    const normalizedID = String(userID || "").trim().toUpperCase();
+  
+    const patterns = {
+      admin: /^A[A-Z]{3}\/\d{5}$/,
+      lecturer: /^L[A-Z]{3}\/\d{5}$/,
     };
-  }
-
-  return {
-    valid: true,
-    userID: normalizedID,
-  };
+  
+    const pattern = patterns[role];
+  
+    if (!pattern || !pattern.test(normalizedID)) {
+      return {
+        valid: false,
+        message:
+          role === "admin"
+            ? "Invalid administrator ID. Expected format: ACCI/00045."
+            : "Invalid lecturer ID. Expected format: LCCI/00086.",
+      };
+    }
+  
+    return {
+      valid: true,
+      userID: normalizedID,
+    };
 };
 
 
-/**
- * Faculty prefix + School prefix + Course registration code.
- *
- * Example:
- * S + C + CT = SCCT
- */
 const getCourseRegistrationPrefix = async (course, transaction) => {
-  const department = await Department.findByPk(
-    course.departmentID,
-    { transaction }
-  );
-
-  if (!department) {
-    throw registrationError(
-      "The selected course has no valid department."
+    const department = await Department.findByPk(
+      course.departmentID,
+      { transaction }
     );
-  }
-
-  const school = await School.findByPk(
-    department.schoolID,
-    { transaction }
-  );
-
-  if (!school) {
-    throw registrationError(
-      "The selected department has no valid school."
+  
+    if (!department) {
+      throw registrationError(
+        "The selected course has no valid department."
+      );
+    }
+    const school = await School.findByPk(
+      department.schoolID,
+      { transaction }
     );
-  }
-
-  const faculty = await Faculty.findByPk(
-    school.facultyID,
-    { transaction }
-  );
-
-  if (!faculty) {
-    throw registrationError(
-      "The selected school has no valid faculty."
+    if (!school) {
+      throw registrationError(
+        "The selected department has no valid school."
+      );
+    }
+    const faculty = await Faculty.findByPk(
+      school.facultyID,
+      { transaction }
     );
-  }
-
-  const facultyPrefix = String(
-    faculty.registrationPrefix || ""
-  ).trim().toUpperCase();
-
-  const schoolPrefix = String(
-    school.registrationPrefix || ""
-  ).trim().toUpperCase();
-
-  const courseCode = String(
-    course.registrationCode || ""
-  ).trim().toUpperCase();
-
-  if (!/^[A-Z]{1,3}$/.test(facultyPrefix)) {
-    throw registrationError(
-      `Invalid registration prefix for faculty: ${faculty.facultyName}.`
-    );
-  }
-
-  if (!/^[A-Z]{1,3}$/.test(schoolPrefix)) {
-    throw registrationError(
-      `Invalid registration prefix for school: ${school.schoolName}.`
-    );
-  }
-
-  if (!/^[A-Z]{1,3}$/.test(courseCode)) {
-    throw registrationError(
-      `Invalid registration code for course: ${course.courseName}.`
-    );
-  }
-
-  const prefix = `${facultyPrefix}${schoolPrefix}${courseCode}`;
-
-  if (prefix.length > 9) {
-    throw registrationError(
-      "The generated registration prefix is too long."
-    );
-  }
-
-  return prefix;
+  
+    if (!faculty) {
+      throw registrationError(
+        "The selected school has no valid faculty."
+      );
+    }
+  
+    const facultyPrefix = String(
+      faculty.registrationPrefix || ""
+    ).trim().toUpperCase();
+  
+    const schoolPrefix = String(
+      school.registrationPrefix || ""
+    ).trim().toUpperCase();
+  
+    const courseCode = String(
+      course.registrationCode || ""
+    ).trim().toUpperCase();
+  
+    if (!/^[A-Z]{1,3}$/.test(facultyPrefix)) {
+      throw registrationError(
+        `Invalid registration prefix for faculty: ${faculty.facultyName}.`
+      );
+    }
+  
+    if (!/^[A-Z]{1,3}$/.test(schoolPrefix)) {
+      throw registrationError(
+        `Invalid registration prefix for school: ${school.schoolName}.`
+      );
+    }
+  
+    if (!/^[A-Z]{1,3}$/.test(courseCode)) {
+      throw registrationError(
+        `Invalid registration code for course: ${course.courseName}.`
+      );
+    }
+  
+    const prefix = `${facultyPrefix}${schoolPrefix}${courseCode}`;
+  
+    if (prefix.length > 9) {
+      throw registrationError(
+        "The generated registration prefix is too long."
+      );
+    }
+  
+    return prefix;
 };
 
-
-/**
- * Allocate the next number for a course.
- *
- * The sequence is tied to courseID, not enrolmentYear.
- * The row lock prevents concurrent registrations from
- * receiving the same number.
- */
-const generateStudentRegistrationNumber = async (
-  course,
-  enrolmentYear,
-  transaction
-) => {
+const generateStudentRegistrationNumber = async (course,enrolmentYear,transaction) => {
   const registrationPrefix =
     await getCourseRegistrationPrefix(course, transaction);
 
@@ -294,18 +265,8 @@ const validateAdminInviteCode = (suppliedCode) => {
 };
 
 
-/**
- * Register students, lecturers and administrators.
- *
- * Students:
- *   Automatically generated registration number.
- *
- * Lecturers:
- *   Manually supplied LXXX/00000 ID.
- *
- * Administrators:
- *   Manually supplied AXXX/00000 ID and invitation code.
- */
+// user registration main 
+
 export const userRegistration = async (req, res) => {
   let transaction = null;
 
@@ -325,15 +286,10 @@ export const userRegistration = async (req, res) => {
       adminInviteCode,
     } = req.body;
 
-    const normalizedRole = String(role || "")
-      .trim()
-      .toLowerCase();
-
+    const normalizedRole = String(role || "").trim().toLowerCase();
     const firstName = String(fname || "").trim();
     const surname = String(sname || "").trim();
-    const normalizedEmail = String(email || "")
-      .trim()
-      .toLowerCase();
+    const normalizedEmail = String(email || "").trim().toLowerCase();
 
     if (
       !firstName ||

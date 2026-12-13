@@ -148,7 +148,7 @@
   min-width: 0;
   overflow-x: auto;
   padding: 2px 1px 5px;
-  scrollbar-width: thin;
+  scrollbar-width: 1px;
 }
 
 .academic-filter-chip {
@@ -163,8 +163,8 @@
   border-radius: 8px;
   background: #ffffff;
   color: var(--academic-forest);
-  font-size: 10px;
-  font-weight: 600;
+  font-size: 9px;
+  font-weight: 200;
   white-space: nowrap;
   cursor: pointer;
   transition: background 0.16s ease, border-color 0.16s ease;
@@ -178,7 +178,7 @@
   border-color: #9abda2;
   background: #dcecdf;
   color: var(--academic-dark);
-  font-weight: 750;
+  font-weight: 300;
 }
 
 .academic-department-filters {
@@ -268,10 +268,10 @@
   color: var(--academic-muted);
 }
 
-.academic-search:focus-within {
+/*.academic-search:focus-within {
   border-color: var(--academic-green);
   box-shadow: 0 0 0 2px rgba(40, 103, 68, 0.07);
-}
+}*/
 
 .academic-search input {
   flex: 1;
@@ -331,6 +331,7 @@
 .academic-table-wrap {
   width: 100%;
   overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .academic-table {

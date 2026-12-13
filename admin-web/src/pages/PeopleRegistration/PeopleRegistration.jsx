@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   UserPlus,
   Users,
@@ -8,158 +8,241 @@ import {
   EyeOff,
   RefreshCw,
   CheckCircle2,
+  ArrowLeft,
+  Save,
 } from "lucide-react";
 
 import api from "../../services/api";
 import FloatingField from "../../components/FloatingField/FloatingField";
+import PeopleTable from "./PeopleTable";
+import { peopleConfig } from "../../config/peopleConfig";
 
 import "./PeopleRegistration.css";
 
-const roleDetails = {
-  student: {
-    title: "Student registration",
-    description: "Register a student and generate their permanent registration number.",
-    icon: GraduationCap,
-  },
-  lecturer: {
-    title: "Lecturer registration",
-    description: "Create a lecturer account and assign the lecturer to a department.",
-    icon: Users,
-  },
-  admin: {
-    title: "Administrator registration",
-    description: "Create an administrator account using an authorized invitation code.",
-    icon: ShieldCheck,
-  },
-};
-
-const getLatestEnrolmentYear = () => {
-  const now = new Date();
-  return now.getMonth() + 1 >= 9
-    ? now.getFullYear()
-    : now.getFullYear() - 1;
-};
-
-const createEmptyForm = (role) => ({
+const emptyForm = (role) => ({
   fname: "",
   sname: "",
   email: "",
-  userID: "",
   password: "",
   confirmPassword: "",
-  courseID: "",
-  enrolmentYear: String(getLatestEnrolmentYear()),
+  userID: "",
   departmentID: "",
-  adminInviteCode: "",
+  courseID: "",
+  classID: "",
+  mobile: "",
   role,
 });
 
+const roleIcons = {
+  student: GraduationCap,
+  lecturer: Users,
+  admin: ShieldCheck,
+};
+
 function PeopleRegistration({ role = "student" }) {
-  const details = roleDetails[role] || roleDetails.student;
-  const PageIcon = details.icon;
+  const details = peopleConfig.roles[role] || peopleConfig.roles.student;
+  const PageIcon = roleIcons[role] || Users;
 
-  const [form, setForm] = useState(() => createEmptyForm(role));
-
-  const [courses, setCourses] = useState([]);
+  const [records, setRecords] = useState([]);
   const [departments, setDepartments] = useState([]);
+  const [courses, setCourses] = useState([]);
+  const [classes, setClasses] = useState([]);
 
+  const [form, setForm] = useState(() => emptyForm(role));
+  const [editingID, setEditingID] = useState(null);
+
+  const [formOpen, setFormOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [loadingOptions, setLoadingOptions] = useState(false);
   const [saving, setSaving] = useState(false);
-
   const [showPassword, setShowPassword] = useState(false);
-  const [showInviteCode, setShowInviteCode] = useState(false);
 
+  const [search, setSearch] = useState("");
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
-  const [createdUser, setCreatedUser] = useState(null);
+  const [notice, setNotice] = useState("");
+  const [createdAccount, setCreatedAccount] = useState(null);
+
+  const isStudent = role === "student";
+  const isLecturer = role === "lecturer";
+  const isAdmin = role === "admin";
+  const isEditing = editingID !== null;
+
+  const loadPeople = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const response = await api.get(peopleConfig.endpoint, {
+        params: {
+          role,
+          search: search.trim() || undefined,
+          limit: 200,
+        },
+      });
+
+      setRecords(response.data.data || []);
+    } catch (err) {
+      setError(
+        err.response?.data?.message || "Unable to load accounts."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [role, search]);
+
+  const loadDepartments = useCallback(async () => {
+    try {
+      setLoadingOptions(true);
+
+      const response = await api.get(
+        peopleConfig.options.departments
+      );
+
+      setDepartments(
+        (response.data.data || []).map((item) => ({
+          value: item.departmentID,
+          label: item.departmentName,
+        }))
+      );
+    } catch (err) {
+      setError(
+        err.response?.data?.message || "Unable to load departments."
+      );
+    } finally {
+      setLoadingOptions(false);
+    }
+  }, []);
+
+  const loadCourses = useCallback(async (departmentID) => {
+    if (!departmentID) {
+      setCourses([]);
+      return;
+    }
+
+    try {
+      setLoadingOptions(true);
+      setError("");
+
+      const response = await api.get(peopleConfig.options.courses, {
+        params: { departmentID },
+      });
+
+      setCourses(
+        (response.data.data || []).map((item) => ({
+          value: item.courseID,
+          label: `${item.courseName} (${item.courseID})`,
+        }))
+      );
+    } catch (err) {
+      setError(
+        err.response?.data?.message || "Unable to load courses."
+      );
+      setCourses([]);
+    } finally {
+      setLoadingOptions(false);
+    }
+  }, []);
+
+  const loadClasses = useCallback(async (courseID) => {
+    if (!courseID) {
+      setClasses([]);
+      return;
+    }
+
+    try {
+      setLoadingOptions(true);
+      setError("");
+
+      const response = await api.get(peopleConfig.options.classes, {
+        params: { courseID },
+      });
+
+      setClasses(
+        (response.data.data || []).map((item) => ({
+          value: item.classID,
+          label: `${item.classID} — Enrolled ${item.enrolmentYear}${
+            item.academicYear ? ` (${item.academicYear})` : ""
+          }`,
+        }))
+      );
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+          "Unable to load classes for this course."
+      );
+      setClasses([]);
+    } finally {
+      setLoadingOptions(false);
+    }
+  }, []);
 
   useEffect(() => {
-    setForm(createEmptyForm(role));
+    loadPeople();
+  }, [loadPeople]);
+
+  useEffect(() => {
+    setForm(emptyForm(role));
+    setFormOpen(false);
+    setEditingID(null);
+    setDepartments([]);
+    setCourses([]);
+    setClasses([]);
+    setCreatedAccount(null);
     setError("");
-    setSuccess("");
-    setCreatedUser(null);
-  }, [role]);
+    setNotice("");
 
-  useEffect(() => {
-    let cancelled = false;
+    if (role === "student" || role === "lecturer") {
+      loadDepartments();
+    }
+  }, [role, loadDepartments]);
 
-    const loadOptions = async () => {
-      if (role !== "student" && role !== "lecturer") {
-        return;
-      }
+  const departmentOptions = useMemo(
+    () => departments,
+    [departments]
+  );
 
-      try {
-        setLoadingOptions(true);
-        setError("");
-
-        if (role === "student") {
-          const response = await api.get("/registration/getCourses");
-
-          if (!cancelled) {
-            const items = response.data.courses || [];
-
-            setCourses(
-              items.map((item) => ({
-                value: item.courseID,
-                label: item.courseName,
-              }))
-            );
-          }
-        }
-
-        if (role === "lecturer") {
-          const response = await api.get(
-            "/registration/getDepartments"
-          );
-
-          if (!cancelled) {
-            const items = response.data.departments || [];
-
-            setDepartments(
-              items.map((item) => ({
-                value: item.departmentID,
-                label: item.departmentName,
-              }))
-            );
-          }
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setError(
-            err.response?.data?.message ||
-              "Unable to load the academic options."
-          );
-        }
-      } finally {
-        if (!cancelled) {
-          setLoadingOptions(false);
-        }
-      }
-    };
-
-    loadOptions();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [role]);
-
-  const updateField = (field, value) => {
+  const updateField = (key, value) => {
     setForm((previous) => ({
       ...previous,
-      [field]: field === "userID"
-        ? value.toUpperCase()
-        : value,
+      [key]: key === "userID" ? value.toUpperCase() : value,
     }));
   };
 
-  const resetForm = () => {
-    setForm(createEmptyForm(role));
+  const openCreateForm = () => {
+    setEditingID(null);
+    setForm(emptyForm(role));
+    setCourses([]);
+    setClasses([]);
+    setCreatedAccount(null);
     setError("");
-    setSuccess("");
-    setCreatedUser(null);
+    setNotice("");
     setShowPassword(false);
-    setShowInviteCode(false);
+    setFormOpen(true);
+  };
+
+  const closeForm = () => {
+    setFormOpen(false);
+    setEditingID(null);
+    setForm(emptyForm(role));
+    setCourses([]);
+    setClasses([]);
+    setError("");
+    setShowPassword(false);
+  };
+
+  const startEdit = (record) => {
+    setEditingID(record.userID);
+    setForm({
+      ...emptyForm(role),
+      fname: record.fname || "",
+      sname: record.sname || "",
+      email: record.email || "",
+      mobile: record.mobile || "",
+    });
+    setCreatedAccount(null);
+    setError("");
+    setNotice("");
+    setFormOpen(true);
   };
 
   const validateForm = () => {
@@ -171,39 +254,42 @@ function PeopleRegistration({ role = "student" }) {
       return "Email address is required.";
     }
 
-    if (form.password.length < 8) {
-      return "Password must contain at least 8 characters.";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      return "Enter a valid email address.";
     }
 
-    if (form.password !== form.confirmPassword) {
-      return "The passwords do not match.";
-    }
-
-    if (role === "student") {
-      if (!form.courseID) {
-        return "Select the student's course.";
+    if (!isEditing) {
+      if (form.password.length < 8) {
+        return "Password must contain at least 8 characters.";
       }
 
-      if (!form.enrolmentYear) {
-        return "Enter the enrolment year.";
+      if (form.password !== form.confirmPassword) {
+        return "The passwords do not match.";
       }
     }
 
-    if (role === "lecturer") {
+    if (!isEditing && isStudent) {
+      if (!form.departmentID) return "Select a department.";
+      if (!form.courseID) return "Select a course.";
+      if (!form.classID) return "Select an existing class.";
+
+      if (classes.length === 0) {
+        return "No class is available for this course. Create a class in Academic Management first.";
+      }
+    }
+
+    if (!isEditing && isLecturer) {
       if (!/^L[A-Z]{3}\/\d{5}$/.test(form.userID.trim())) {
         return "Lecturer ID must follow this format: LCCI/00086.";
       }
 
-      if (!form.departmentID) {
-        return "Select the lecturer's department.";
-      }
+      if (!form.departmentID) return "Select the lecturer's department.";
     }
 
-    if (role === "admin") {
+    if (!isEditing && isAdmin) {
       if (!/^A[A-Z]{3}\/\d{5}$/.test(form.userID.trim())) {
         return "Administrator ID must follow this format: ACCI/00045.";
       }
-
     }
 
     return "";
@@ -213,8 +299,8 @@ function PeopleRegistration({ role = "student" }) {
     event.preventDefault();
 
     setError("");
-    setSuccess("");
-    setCreatedUser(null);
+    setNotice("");
+    setCreatedAccount(null);
 
     const validationMessage = validateForm();
 
@@ -223,284 +309,450 @@ function PeopleRegistration({ role = "student" }) {
       return;
     }
 
-    const payload = {
-      fname: form.fname.trim(),
-      sname: form.sname.trim(),
-      email: form.email.trim(),
-      password: form.password,
-      role,
-    };
-
-    if (role === "student") {
-      payload.courseID = form.courseID;
-      payload.enrolmentYear = Number(form.enrolmentYear);
-    }
-
-    if (role === "lecturer") {
-      payload.userID = form.userID.trim().toUpperCase();
-      payload.departmentID = form.departmentID;
-    }
-
-    if (role === "admin") {
-      payload.userID = form.userID.trim().toUpperCase();
-    }
-
     try {
       setSaving(true);
 
-      const response = await api.post(
-        "/registration/admin-create",
-        payload
-      );
+      if (isEditing) {
+        const payload = {
+          fname: form.fname.trim(),
+          sname: form.sname.trim(),
+          email: form.email.trim(),
+          mobile: form.mobile.trim(),
+        };
 
-      setCreatedUser(response.data.user || null);
+        const response = await api.put(
+          `${peopleConfig.endpoint}/${encodeURIComponent(editingID)}`,
+          payload
+        );
 
-      setSuccess(
-        response.data.message || "Registration completed successfully."
-      );
+        setNotice(
+          response.data.message || "Account updated successfully."
+        );
+      } else {
+        const payload = {
+          fname: form.fname.trim(),
+          sname: form.sname.trim(),
+          email: form.email.trim(),
+          password: form.password,
+          role,
+        };
 
-      setForm(createEmptyForm(role));
+        if (isStudent) {
+          payload.departmentID = form.departmentID;
+          payload.courseID = form.courseID;
+          payload.classID = form.classID;
+        }
+
+        if (isLecturer) {
+          payload.userID = form.userID.trim().toUpperCase();
+          payload.departmentID = form.departmentID;
+        }
+
+        if (isAdmin) {
+          payload.userID = form.userID.trim().toUpperCase();
+        }
+
+        const response = await api.post(
+          peopleConfig.createEndpoint,
+          payload
+        );
+
+        setCreatedAccount(response.data.user || null);
+        setNotice(
+          response.data.message || "Account created successfully."
+        );
+      }
+
+      setForm(emptyForm(role));
+      setEditingID(null);
+      setCourses([]);
+      setClasses([]);
+      setFormOpen(false);
+
+      await loadPeople();
     } catch (err) {
       setError(
         err.response?.data?.message ||
           err.response?.data?.error ||
-          "Registration failed. Please check the supplied details."
+          "Unable to save this account."
       );
     } finally {
       setSaving(false);
     }
   };
 
+  const handleDeactivate = async (record) => {
+    const nextStatus =
+      record.status === "active" ? "inactive" : "active";
+
+    const action =
+      nextStatus === "inactive" ? "deactivate" : "reactivate";
+
+    if (
+      !window.confirm(
+        `Are you sure you want to ${action} ${record.fname} ${record.sname} (${record.userID})?`
+      )
+    ) {
+      return;
+    }
+
+    try {
+      setError("");
+      setNotice("");
+
+      if (nextStatus === "inactive") {
+        const response = await api.delete(
+          `${peopleConfig.endpoint}/${encodeURIComponent(record.userID)}`
+        );
+
+        setNotice(
+          response.data.message || "Account deactivated successfully."
+        );
+      } else {
+        const response = await api.patch(
+          `${peopleConfig.endpoint}/${encodeURIComponent(record.userID)}/status`,
+          { status: "active" }
+        );
+
+        setNotice(
+          response.data.message || "Account reactivated successfully."
+        );
+      }
+
+      await loadPeople();
+    } catch (err) {
+      setError(
+        err.response?.data?.message || "Unable to change account status."
+      );
+    }
+  };
+
+  const handleDepartmentChange = async (departmentID) => {
+    setForm((previous) => ({
+      ...previous,
+      departmentID,
+      courseID: "",
+      classID: "",
+    }));
+
+    setCourses([]);
+    setClasses([]);
+
+    if (isStudent && departmentID) {
+      await loadCourses(departmentID);
+    }
+  };
+
+  const handleCourseChange = async (courseID) => {
+    setForm((previous) => ({
+      ...previous,
+      courseID,
+      classID: "",
+    }));
+
+    setClasses([]);
+
+    if (courseID) {
+      await loadClasses(courseID);
+    }
+  };
+
   return (
-    <div className="people-registration">
-      <section className="people-registration-heading">
+    <div className="people-management">
+      <section className="people-page-heading">
         <div>
-          <span className="people-registration-eyebrow">
-            PEOPLE MANAGEMENT
-          </span>
-
+          <span className="people-eyebrow">PEOPLE MANAGEMENT</span>
           <h1>{details.title}</h1>
-
           <p>{details.description}</p>
         </div>
 
-        <div className="people-registration-heading-icon">
+        <div className="people-heading-icon">
           <PageIcon size={25} />
         </div>
       </section>
 
-      <section className="people-registration-card">
-        <div className="people-registration-card-heading">
-          <div className="people-registration-card-icon">
-            <UserPlus size={19} />
-          </div>
-
-          <div>
-            <h2>Account information</h2>
-            <p>
-              Complete the required details to create the account.
-            </p>
-          </div>
+      {error && (
+        <div className="people-alert people-error">
+          <span>{error}</span>
+          <button type="button" onClick={() => setError("")}>×</button>
         </div>
+      )}
 
-        {error && (
-          <div className="people-registration-alert error">
-            {error}
-          </div>
-        )}
+      {notice && (
+        <div className="people-alert people-success">
+          <CheckCircle2 size={17} />
+          <div>
+            <strong>{notice}</strong>
 
-        {success && (
-          <div className="people-registration-alert success">
-            <CheckCircle2 size={18} />
-
-            <div>
-              <strong>{success}</strong>
-
-              {createdUser && (
-                <div className="people-registration-result">
-                  <span>Account ID:</span>
-                  <strong>{createdUser.userID}</strong>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit}>
-          <div className="people-registration-section">
-            <h3>Personal details</h3>
-
-            <div className="people-registration-grid">
-              <FloatingField
-                label="First name"
-                value={form.fname}
-                onChange={(value) => updateField("fname", value)}
-                required
-                autoComplete="given-name"
-              />
-
-              <FloatingField
-                label="Surname"
-                value={form.sname}
-                onChange={(value) => updateField("sname", value)}
-                required
-                autoComplete="family-name"
-              />
-
-              <FloatingField
-                label="Email address"
-                type="email"
-                value={form.email}
-                onChange={(value) => updateField("email", value)}
-                required
-                autoComplete="email"
-              />
-            </div>
-          </div>
-
-          {role === "student" && (
-            <div className="people-registration-section">
-              <h3>Academic placement</h3>
-
-              <div className="people-registration-grid">
-                <FloatingField
-                  label="Course"
-                  type="select"
-                  value={form.courseID}
-                  onChange={(value) => updateField("courseID", value)}
-                  options={courses}
-                  required
-                />
-
-                <FloatingField
-                  label="Enrolment year"
-                  type="number"
-                  value={form.enrolmentYear}
-                  onChange={(value) => updateField("enrolmentYear", value)}
-                  required
-                />
+            {createdAccount && (
+              <div className="people-created-id">
+                Account ID: <strong>{createdAccount.userID}</strong>
               </div>
-
-              <div className="people-registration-note">
-                The student's registration number is generated automatically
-                from the faculty, school and course registration codes.
-              </div>
-            </div>
-          )}
-
-          {role === "lecturer" && (
-            <div className="people-registration-section">
-              <h3>Lecturer information</h3>
-
-              <div className="people-registration-grid">
-                <FloatingField
-                  label="Lecturer ID (e.g. LCCI/00086)"
-                  value={form.userID}
-                  onChange={(value) => updateField("userID", value)}
-                  required
-                />
-
-                <FloatingField
-                  label="Department"
-                  type="select"
-                  value={form.departmentID}
-                  onChange={(value) => updateField("departmentID", value)}
-                  options={departments}
-                  required
-                />
-              </div>
-            </div>
-          )}
-
-          {role === "admin" && (
-            <div className="people-registration-section">
-              <h3>Administrator information</h3>
-
-              <div className="people-registration-grid">
-                <FloatingField
-                  label="Administrator ID (e.g. ACCI/00045)"
-                  value={form.userID}
-                  onChange={(value) => updateField("userID", value)}
-                  required
-                />
-              </div>
-            </div>
-          )}
-
-          <div className="people-registration-section">
-            <h3>Security</h3>
-
-            <div className="people-registration-grid">
-              <FloatingField
-                label="Password"
-                type={showPassword ? "text" : "password"}
-                value={form.password}
-                onChange={(value) => updateField("password", value)}
-                required
-                minLength={8}
-                autoComplete="new-password"
-                rightElement={
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((value) => !value)}
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                  >
-                    {showPassword
-                      ? <EyeOff size={17} />
-                      : <Eye size={17} />}
-                  </button>
-                }
-              />
-
-              <FloatingField
-                label="Confirm password"
-                type="password"
-                value={form.confirmPassword}
-                onChange={(value) => updateField("confirmPassword", value)}
-                required
-                minLength={8}
-                autoComplete="new-password"
-              />
-            </div>
+            )}
           </div>
+          <button type="button" onClick={() => setNotice("")}>×</button>
+        </div>
+      )}
 
-          {loadingOptions && (
-            <div className="people-registration-loading">
-              <RefreshCw size={15} />
-              Loading academic options...
+      {!formOpen ? (
+        <>
+          <div className="people-page-actions">
+            <div className="people-record-count">
+              <strong>{records.length}</strong>
+              <span>Accounts shown</span>
             </div>
-          )}
 
-          <div className="people-registration-actions">
             <button
               type="button"
-              className="people-registration-reset"
-              onClick={resetForm}
-              disabled={saving}
+              className="people-primary-button"
+              onClick={openCreateForm}
             >
-              Clear form
-            </button>
-
-            <button
-              type="submit"
-              className="people-registration-submit"
-              disabled={saving || loadingOptions}
-            >
-              {saving ? (
-                <>
-                  <RefreshCw size={16} className="registration-spin" />
-                  Registering...
-                </>
-              ) : (
-                <>
-                  <UserPlus size={17} />
-                  Register {role}
-                </>
-              )}
+              <UserPlus size={17} />
+              {details.createLabel}
             </button>
           </div>
-        </form>
-      </section>
+
+          <PeopleTable
+            records={records}
+            loading={loading}
+            search={search}
+            onSearchChange={setSearch}
+            onRefresh={loadPeople}
+            onEdit={startEdit}
+            onDeactivate={handleDeactivate}
+          />
+        </>
+      ) : (
+        <section className="people-form-card">
+          <div className="people-form-header">
+            <button
+              type="button"
+              className="people-back-button"
+              onClick={closeForm}
+            >
+              <ArrowLeft size={17} />
+              Back to {details.title}
+            </button>
+
+            <div>
+              <span className="people-eyebrow">PEOPLE MANAGEMENT</span>
+              <h2>{isEditing ? "Edit account" : details.createLabel}</h2>
+              <p>
+                {isEditing
+                  ? "Update the selected account details."
+                  : "Enter the account details below."}
+              </p>
+            </div>
+          </div>
+
+          <form onSubmit={handleSubmit}>
+            <div className="people-form-section">
+              <h3>Personal information</h3>
+
+              <div className="people-fields-grid">
+                <FloatingField
+                  label="First name"
+                  value={form.fname}
+                  onChange={(value) => updateField("fname", value)}
+                  required
+                  autoComplete="given-name"
+                />
+
+                <FloatingField
+                  label="Surname"
+                  value={form.sname}
+                  onChange={(value) => updateField("sname", value)}
+                  required
+                  autoComplete="family-name"
+                />
+
+                <FloatingField
+                  label="Email address"
+                  type="email"
+                  value={form.email}
+                  onChange={(value) => updateField("email", value)}
+                  required
+                  autoComplete="email"
+                />
+
+                <FloatingField
+                  label="Mobile number (optional)"
+                  value={form.mobile}
+                  onChange={(value) => updateField("mobile", value)}
+                  autoComplete="tel"
+                />
+              </div>
+            </div>
+
+            {!isEditing && isStudent && (
+              <div className="people-form-section">
+                <h3>Student academic placement</h3>
+
+                <div className="people-fields-grid">
+                  <FloatingField
+                    label="Department"
+                    type="select"
+                    value={form.departmentID}
+                    onChange={handleDepartmentChange}
+                    options={departmentOptions}
+                    required
+                  />
+
+                  <FloatingField
+                    label="Course"
+                    type="select"
+                    value={form.courseID}
+                    onChange={handleCourseChange}
+                    options={courses}
+                    required
+                    disabled={!form.departmentID || loadingOptions}
+                  />
+
+                  <FloatingField
+                    label="Existing class"
+                    type="select"
+                    value={form.classID}
+                    onChange={(value) => updateField("classID", value)}
+                    options={classes}
+                    required
+                    disabled={!form.courseID || loadingOptions}
+                  />
+                </div>
+
+                {!form.courseID && (
+                  <p className="people-field-hint">
+                    Select a department and course to load the available classes.
+                  </p>
+                )}
+
+                {form.courseID && classes.length === 0 && !loadingOptions && (
+                  <div className="people-no-classes">
+                    No class is available for this course. Create a class in
+                    Academic Management first.
+                  </div>
+                )}
+
+                <div className="people-form-note">
+                  The student registration number is generated automatically.
+                  The enrolment year is taken from the selected class.
+                </div>
+              </div>
+            )}
+
+            {!isEditing && isLecturer && (
+              <div className="people-form-section">
+                <h3>Lecturer information</h3>
+
+                <div className="people-fields-grid">
+                  <FloatingField
+                    label="Lecturer ID (e.g. LCCI/00086)"
+                    value={form.userID}
+                    onChange={(value) => updateField("userID", value)}
+                    required
+                  />
+
+                  <FloatingField
+                    label="Department"
+                    type="select"
+                    value={form.departmentID}
+                    onChange={(value) => updateField("departmentID", value)}
+                    options={departmentOptions}
+                    required
+                  />
+                </div>
+              </div>
+            )}
+
+            {!isEditing && isAdmin && (
+              <div className="people-form-section">
+                <h3>Administrator information</h3>
+
+                <div className="people-fields-grid">
+                  <FloatingField
+                    label="Administrator ID (e.g. ACCI/00045)"
+                    value={form.userID}
+                    onChange={(value) => updateField("userID", value)}
+                    required
+                  />
+                </div>
+              </div>
+            )}
+
+            {!isEditing && (
+              <div className="people-form-section">
+                <h3>Account security</h3>
+
+                <div className="people-fields-grid">
+                  <FloatingField
+                    label="Password"
+                    type={showPassword ? "text" : "password"}
+                    value={form.password}
+                    onChange={(value) => updateField("password", value)}
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    rightElement={
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((value) => !value)}
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                      >
+                        {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                      </button>
+                    }
+                  />
+
+                  <FloatingField
+                    label="Confirm password"
+                    type="password"
+                    value={form.confirmPassword}
+                    onChange={(value) => updateField("confirmPassword", value)}
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                  />
+                </div>
+              </div>
+            )}
+
+            {loadingOptions && (
+              <div className="people-options-loading">
+                <RefreshCw size={15} className="people-spin" />
+                Loading academic options...
+              </div>
+            )}
+
+            <div className="people-form-actions">
+              <button
+                type="button"
+                className="people-secondary-button"
+                onClick={closeForm}
+                disabled={saving}
+              >
+                Cancel
+              </button>
+
+              <button
+                type="submit"
+                className="people-primary-button"
+                disabled={saving || loadingOptions}
+              >
+                {saving ? (
+                  <>
+                    <RefreshCw size={16} className="people-spin" />
+                    Saving...
+                  </>
+                ) : (
+                  <>
+                    {isEditing ? <Save size={16} /> : <UserPlus size={16} />}
+                    {isEditing ? "Save changes" : details.createLabel}
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
     </div>
   );
 }
