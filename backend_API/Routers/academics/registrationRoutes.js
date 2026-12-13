@@ -14,7 +14,7 @@ import {
   getDepartmentOptions,
   getCourseOptions,
   getClassOptions,
-} from "../../controllers/academics/peopleController.js";
+} from "../../controllers/academics/peopleControllers.js";
 
 import { upload } from "../../middlewares/upload.js";
 
