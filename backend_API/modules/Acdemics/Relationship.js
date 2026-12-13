@@ -1,116 +1,261 @@
-import {User} from "../Users.js"
-import {Faculty}from "./Faculty.js"
-import { School } from "./schools.js"
-import { Course } from "./course.js"
-import { Class } from "./class.js"
+
+import { User } from "../Users.js";
+
+import { Faculty } from "./Faculty.js";
+import { School } from "./schools.js";
+import { Course } from "./course.js";
+import { Class } from "./class.js";
 import { Department } from "./department.js";
-import { Student } from "./students.js"
-import { Lecturer } from "./lecturers.js"
-import { Unit } from "./units.js"
+import { Student } from "./students.js";
+import { Lecturer } from "./lecturers.js";
+import { Unit } from "./units.js";
 import { CourseUnit } from "./courseUnit.js";
-import { LecturerUnits } from "./lecturerUnits.js"
-import {UnitOffering} from "./unitOffering.js"
-import {UnitContent} from "./unitContent.js"
-import {UnitOfferingContent} from "./unitOfferingContent.js"
-import {UnitEnrollment} from "./unitEnrollment.js"
-import {Schedule} from "./schedule.js"
-import {ScheduleCourse} from "./scheduleCourse.js"
+import { LecturerUnits } from "./lecturerUnits.js";
+import { UnitOffering } from "./unitOffering.js";
+import { UnitContent } from "./unitContent.js";
+import { UnitOfferingContent } from "./unitOfferingContent.js";
+import { UnitEnrollment } from "./unitEnrollment.js";
+import { Schedule } from "./schedule.js";
+import { ScheduleCourse } from "./scheduleCourse.js";
 import { CourseRegistrationSequence } from "./courseRegistrationSequence.js";
 
-
-// Course registration number sequence
+// COURSE REGISTRATION SEQUENCE
 Course.hasOne(CourseRegistrationSequence, {
-  foreignKey: "courseID",
-  onDelete: "RESTRICT",
-  onUpdate: "CASCADE",
+    foreignKey: "courseID",
+    onDelete: "RESTRICT",
+    onUpdate: "CASCADE"
 });
 
 CourseRegistrationSequence.belongsTo(Course, {
-  foreignKey: "courseID",
-  onDelete: "RESTRICT",
-  onUpdate: "CASCADE",
+    foreignKey: "courseID",
+    onDelete: "RESTRICT",
+    onUpdate: "CASCADE"
 });
 
-// Define relationships between models
+// FACULTY, SCHOOL, DEPARTMENT AND COURSE
+Faculty.hasMany(School, {
+    foreignKey: "facultyID",
+    onDelete: "CASCADE",
+    hooks: true
+});
 
-Faculty.hasMany(School, {foreignKey :'facultyID', onDelete:"CASCADE", hooks:true})
-School.belongsTo(Faculty, { foreignKey: 'facultyID' })
+School.belongsTo(Faculty, {
+    foreignKey: "facultyID"
+});
 
-School.hasMany(Department, { foreignKey: 'schoolID', onDelete:"CASCADE", hooks:true })
-Department.belongsTo(School, { foreignKey: 'schoolID' })
+School.hasMany(Department, {
+    foreignKey: "schoolID",
+    onDelete: "CASCADE",
+    hooks: true
+});
 
-Department.hasMany(Course, { foreignKey: 'departmentID', onDelete:"CASCADE", hooks:true })
-Course.belongsTo(Department, { foreignKey: 'departmentID' })
+Department.belongsTo(School, {
+    foreignKey: "schoolID"
+});
 
-Course.hasMany(Class, { foreignKey: 'courseID', onDelete:"CASCADE", hooks:true })
-Class.belongsTo(Course, { foreignKey: 'courseID' })
+Department.hasMany(Course, {
+    foreignKey: "departmentID",
+    onDelete: "CASCADE",
+    hooks: true
+});
 
-Student.belongsTo(Class, { foreignKey: 'classID' })
-Class.hasMany(Student, { foreignKey: 'classID' })
+Course.belongsTo(Department, {
+    foreignKey: "departmentID"
+});
 
-Student.belongsTo(Course, { foreignKey: 'courseID' })
-Course.hasMany(Student, { foreignKey: 'courseID' })
+// COURSE CLASSES
+Course.hasMany(Class, {
+    foreignKey: "courseID",
+    onDelete: "CASCADE",
+    hooks: true
+});
 
-Class.belongsTo(User, { foreignKey: 'classRep' })
-Department.belongsTo(User, { foreignKey: 'departmentHeadID' })
-School.belongsTo(User, { foreignKey: 'schoolHeadID' })
-Faculty.belongsTo(User, { foreignKey: 'deanID'})
+Class.belongsTo(Course, {
+    foreignKey: "courseID"
+});
 
-// Define relationships for Lecturers Students and users
+Student.belongsTo(Class, {
+    foreignKey: "classID"
+});
 
-Lecturer.belongsTo(User, { foreignKey: 'lecturerID' })
-User.hasOne(Lecturer, { foreignKey: 'lecturerID' })
+Class.hasMany(Student, {
+    foreignKey: "classID"
+});
 
-Student.belongsTo(User, { foreignKey: 'studentID' })
-User.hasMany(Student, { foreignKey: 'studentID' })
+Student.belongsTo(Course, {
+    foreignKey: "courseID"
+});
 
-Unit.belongsToMany(Course,{ through : CourseUnit, foreignKey: 'unitID'})
-Course.belongsToMany(Unit, { through: CourseUnit, foreignKey: 'courseID' })
+Course.hasMany(Student, {
+    foreignKey: "courseID"
+});
 
-CourseUnit.belongsTo(Unit, { foreignKey: 'unitID', });
-Unit.hasMany(CourseUnit, { foreignKey: 'unitID', });
+// USER LEADERSHIP RELATIONSHIPS
+Class.belongsTo(User, {
+    foreignKey: "classRep"
+});
 
-CourseUnit.belongsTo(Course, { foreignKey: 'courseID', });
-Course.hasMany(CourseUnit, { foreignKey: 'courseID', });
+Department.belongsTo(User, {
+    foreignKey: "departmentHeadID"
+});
 
-Schedule.belongsToMany(Course, { through: ScheduleCourse, foreignKey: 'scheduleID' })
-Course.belongsToMany(Schedule, { through: ScheduleCourse, foreignKey: 'courseID' })
+School.belongsTo(User, {
+    foreignKey: "schoolHeadID"
+});
 
-Schedule.belongsTo(UnitOffering, { foreignKey: "unitOfferingID" });
-UnitOffering.hasMany(Schedule, { foreignKey: "unitOfferingID" });
+Faculty.belongsTo(User, {
+    foreignKey: "deanID"
+});
 
-Unit.belongsToMany(Lecturer, { through: UnitOffering, foreignKey: 'unitID' })
-Lecturer.belongsToMany(Unit, { through: UnitOffering, foreignKey: 'lecturerID' })
+// STUDENTS AND LECTURERS
+Lecturer.belongsTo(User, {
+    foreignKey: "lecturerID"
+});
 
-UnitOffering.belongsToMany(Student, { through: UnitEnrollment, foreignKey: 'unitOfferingID' })
-Student.belongsToMany(UnitOffering, { through: UnitEnrollment, foreignKey: 'studentID' })
+User.hasOne(Lecturer, {
+    foreignKey: "lecturerID"
+});
 
-UnitEnrollment.belongsTo(UnitOffering, { foreignKey: 'unitOfferingID' });
-UnitOffering.hasMany(UnitEnrollment, { foreignKey: 'unitOfferingID' });
+Student.belongsTo(User, {
+    foreignKey: "studentID"
+});
 
-UnitOffering.belongsTo(Unit, {foreignKey: "unitID"});
-Unit.hasMany(UnitOffering, {foreignKey: "unitID"});
+User.hasMany(Student, {
+    foreignKey: "studentID"
+});
 
-ScheduleCourse.belongsTo(Schedule, { foreignKey: 'scheduleID' });
-ScheduleCourse.belongsTo(Course, { foreignKey: 'courseID' });
+// COURSE CURRICULUM
+Unit.belongsToMany(Course, {
+    through: CourseUnit,
+    foreignKey: "unitID"
+});
 
-Schedule.hasMany(ScheduleCourse, { foreignKey: 'scheduleID' });
-Course.hasMany(ScheduleCourse, { foreignKey: 'courseID' });
+Course.belongsToMany(Unit, {
+    through: CourseUnit,
+    foreignKey: "courseID"
+});
 
-Schedule.belongsTo(UnitOffering, { foreignKey: 'unitOfferingID' });
-UnitOffering.hasMany(Schedule, { foreignKey: 'unitOfferingID' })
+CourseUnit.belongsTo(Unit, {
+    foreignKey: "unitID"
+});
 
-Unit.hasMany(UnitOffering, { foreignKey: 'unitID' });
-UnitOffering.belongsTo(Unit, { foreignKey: 'unitID' });
+Unit.hasMany(CourseUnit, {
+    foreignKey: "unitID"
+});
 
-UnitContent.belongsTo(Unit, { foreignKey: 'unitID' });
-Unit.hasOne(UnitContent, { foreignKey: 'unitID' });
+CourseUnit.belongsTo(Course, {
+    foreignKey: "courseID"
+});
 
-UnitOfferingContent.belongsTo(UnitOffering, { foreignKey: 'unitOfferingID' });
-UnitOffering.hasMany(UnitOfferingContent, { foreignKey: 'unitOfferingID' });
+Course.hasMany(CourseUnit, {
+    foreignKey: "courseID"
+});
 
-UnitContent.belongsTo(User, { foreignKey: 'uploadedBy' });
-User.hasMany(UnitContent, { foreignKey: 'uploadedBy' });
+// UNIT OFFERINGS
+UnitOffering.belongsTo(Unit, {
+    foreignKey: "unitID"
+});
 
-Lecturer.hasMany(UnitOffering, { foreignKey: 'lecturerID' });
-UnitOffering.belongsTo(Lecturer, { foreignKey: 'lecturerID' });
+Unit.hasMany(UnitOffering, {
+    foreignKey: "unitID"
+});
+
+UnitOffering.belongsTo(Lecturer, {
+    foreignKey: "lecturerID"
+});
+
+Lecturer.hasMany(UnitOffering, {
+    foreignKey: "lecturerID"
+});
+
+// LECTURER UNITS
+Unit.belongsToMany(Lecturer, {
+    through: LecturerUnits,
+    foreignKey: "unitID"
+});
+
+Lecturer.belongsToMany(Unit, {
+    through: LecturerUnits,
+    foreignKey: "lecturerID"
+});
+
+// UNIT ENROLLMENT
+UnitOffering.belongsToMany(Student, {
+    through: UnitEnrollment,
+    foreignKey: "unitOfferingID"
+});
+
+Student.belongsToMany(UnitOffering, {
+    through: UnitEnrollment,
+    foreignKey: "studentID"
+});
+
+UnitEnrollment.belongsTo(UnitOffering, {
+    foreignKey: "unitOfferingID"
+});
+
+UnitOffering.hasMany(UnitEnrollment, {
+    foreignKey: "unitOfferingID"
+});
+
+// TIMETABLE SCHEDULES
+UnitOffering.hasMany(Schedule, {
+    foreignKey: "unitOfferingID"
+});
+
+Schedule.belongsTo(UnitOffering, {
+    foreignKey: "unitOfferingID"
+});
+
+// One schedule may be shared by multiple courses.
+Schedule.belongsToMany(Course, {
+    through: ScheduleCourse,
+    foreignKey: "scheduleID"
+});
+
+Course.belongsToMany(Schedule, {
+    through: ScheduleCourse,
+    foreignKey: "courseID"
+});
+
+Schedule.hasMany(ScheduleCourse, {
+    foreignKey: "scheduleID"
+});
+
+ScheduleCourse.belongsTo(Schedule, {
+    foreignKey: "scheduleID"
+});
+
+ScheduleCourse.belongsTo(Course, {
+    foreignKey: "courseID"
+});
+
+Course.hasMany(ScheduleCourse, {
+    foreignKey: "courseID"
+});
+
+// UNIT CONTENT
+UnitContent.belongsTo(Unit, {
+    foreignKey: "unitID"
+});
+
+Unit.hasOne(UnitContent, {
+    foreignKey: "unitID"
+});
+
+// OFFERING CONTENT
+UnitOfferingContent.belongsTo(UnitOffering, {
+    foreignKey: "unitOfferingID"
+});
+
+UnitOffering.hasMany(UnitOfferingContent, {
+    foreignKey: "unitOfferingID"
+});
+
+UnitContent.belongsTo(User, {
+    foreignKey: "uploadedBy"
+});
+
+User.hasMany(UnitContent, {
+    foreignKey: "uploadedBy"
+});

@@ -13,7 +13,7 @@ import { Lecturer } from "../../modules/Acdemics/lecturers.js";
 import { UnitEnrollment } from "../../modules/Acdemics/unitEnrollment.js";
 import { UnitOfferingContent } from "../../modules/Acdemics/unitOfferingContent.js";
 
-const validDays = [
+const VALID_DAYS = [
     "Monday",
     "Tuesday",
     "Wednesday",
@@ -23,20 +23,32 @@ const validDays = [
     "Sunday"
 ];
 
-const validTime = (value) =>
-    typeof value === "string" &&
-    /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(value);
+const normaliseTime = (value) => {
+    if (typeof value !== "string") return null;
 
-const normaliseTime = (value) =>
-    value.length === 5 ? `${value}:00` : value;
+    const trimmed = value.trim();
 
-const validateOfferingPeriod = ({ academicYear, year, sem }) => {
-    if (!academicYear || String(academicYear).length > 10) {
-        throw new Error("A valid academicYear is required.");
+    if (/^([01]\d|2[0-3]):[0-5]\d$/.test(trimmed)) {
+        return `${trimmed}:00`;
+    }
+
+    if (/^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(trimmed)) {
+        return trimmed;
+    }
+
+    return null;
+};
+
+const validatePeriod = ({ academicYear, year, sem }) => {
+    if (
+        !academicYear ||
+        String(academicYear).trim().length > 10
+    ) {
+        throw new Error("A valid academic year is required.");
     }
 
     if (!Number.isInteger(Number(year)) || Number(year) < 1) {
-        throw new Error("A valid study year is required.");
+        throw new Error("Study year must be a positive integer.");
     }
 
     if (![1, 2, 3].includes(Number(sem))) {
@@ -44,27 +56,28 @@ const validateOfferingPeriod = ({ academicYear, year, sem }) => {
     }
 };
 
-const resolveUnit = async ({ unitID, unitName }, transaction) => {
-    if (unitID) {
-        return Unit.findByPk(unitID, { transaction });
+const resolveUnit = async (unitID, transaction) => {
+    if (!unitID) {
+        throw new Error("Select an academic unit.");
     }
 
-    if (unitName) {
-        return Unit.findOne({
-            where: { unitName: unitName.trim() },
-            transaction
-        });
+    const unit = await Unit.findByPk(unitID, { transaction });
+
+    if (!unit) {
+        throw new Error("The selected unit does not exist.");
     }
 
-    return null;
+    return unit;
 };
 
 const resolveLecturer = async (lecturerID, transaction) => {
     if (!lecturerID) {
-        throw new Error("lecturerID is required.");
+        throw new Error("Select a lecturer.");
     }
 
-    const lecturer = await Lecturer.findByPk(lecturerID, { transaction });
+    const lecturer = await Lecturer.findByPk(lecturerID, {
+        transaction
+    });
 
     if (!lecturer) {
         throw new Error("The selected lecturer does not exist.");
@@ -80,49 +93,56 @@ const resolveScheduleCourses = async (
     sem,
     transaction
 ) => {
-    let courses = [];
+    let courseIDs = [];
 
-    if (Array.isArray(schedule.courseIDs) && schedule.courseIDs.length) {
-        courses = await Course.findAll({
-            where: {
-                courseID: {
-                    [Op.in]: schedule.courseIDs
-                }
-            },
-            transaction
-        });
+    if (Array.isArray(schedule.courseIDs)) {
+        courseIDs = schedule.courseIDs;
+    } else if (Array.isArray(schedule.courseNames)) {
+        const names = schedule.courseNames
+            .map((name) => String(name).trim())
+            .filter(Boolean);
 
-        if (courses.length !== schedule.courseIDs.length) {
-            throw new Error("One or more selected courses do not exist.");
-        }
-    } else if (
-        Array.isArray(schedule.courseNames) &&
-        schedule.courseNames.length
-    ) {
-        courses = await Course.findAll({
+        const courses = await Course.findAll({
             where: {
                 courseName: {
-                    [Op.in]: schedule.courseNames.map(name => name.trim())
+                    [Op.in]: names
                 }
             },
+            attributes: ["courseID", "courseName"],
             transaction
         });
 
-        if (courses.length !== schedule.courseNames.length) {
-            throw new Error(
-                "One or more course names were not found. Use exact course names or courseIDs."
-            );
+        if (courses.length !== names.length) {
+            throw new Error("One or more selected courses were not found.");
         }
-    } else {
+
+        courseIDs = courses.map((course) => course.courseID);
+    }
+
+    courseIDs = [...new Set(
+        courseIDs.map((id) => String(id).trim()).filter(Boolean)
+    )];
+
+    if (!courseIDs.length) {
         throw new Error(
-            "Each schedule must contain courseIDs or courseNames."
+            "Every schedule group must have at least one course."
         );
     }
 
-    const courseIDs = courses.map(course => course.courseID);
+    const courses = await Course.findAll({
+        where: {
+            courseID: {
+                [Op.in]: courseIDs
+            }
+        },
+        attributes: ["courseID"],
+        transaction
+    });
 
-    // A course can only be attached to this offering if the unit
-    // exists in that course's curriculum for the selected period.
+    if (courses.length !== courseIDs.length) {
+        throw new Error("One or more selected courses do not exist.");
+    }
+
     const curriculumRows = await CourseUnit.findAll({
         where: {
             unitID,
@@ -132,117 +152,251 @@ const resolveScheduleCourses = async (
                 [Op.in]: courseIDs
             }
         },
+        attributes: ["courseID"],
         transaction
     });
 
-    const allowedCourseIDs = new Set(
-        curriculumRows.map(row => row.courseID)
+    const allowed = new Set(
+        curriculumRows.map((row) => row.courseID)
     );
 
-    const invalidCourses = courseIDs.filter(
-        id => !allowedCourseIDs.has(id)
-    );
+    const invalid = courseIDs.filter((id) => !allowed.has(id));
 
-    if (invalidCourses.length) {
+    if (invalid.length) {
         throw new Error(
-            "Some selected courses do not have this unit in the selected year and semester."
+            `These courses do not have this unit in Year ${year}, Semester ${sem}: ${invalid.join(", ")}`
         );
     }
 
     return courseIDs;
 };
 
-const saveSchedules = async (
+const overlaps = (aStart, aEnd, bStart, bEnd) =>
+    aStart < bEnd && aEnd > bStart;
+
+/**
+ * Checks existing timetable records before writing a schedule.
+ * An existing offering can be excluded during its own update.
+ */
+const checkExistingConflicts = async ({
+    lecturerID,
+    courseIDs,
+    day,
+    startTime,
+    endTime,
+    excludeOfferingID,
+    transaction
+}) => {
+    const offeringWhere = {};
+
+    if (excludeOfferingID) {
+        offeringWhere.unitOfferingID = {
+            [Op.ne]: excludeOfferingID
+        };
+    }
+
+    const lecturerConflict = await Schedule.findOne({
+        where: {
+            day,
+            startTime: { [Op.lt]: endTime },
+            endTime: { [Op.gt]: startTime }
+        },
+        include: [
+            {
+                model: UnitOffering,
+                required: true,
+                where: {
+                    ...offeringWhere,
+                    lecturerID
+                }
+            }
+        ],
+        transaction
+    });
+
+    if (lecturerConflict) {
+        throw new Error(
+            `Lecturer timetable clash on ${day} between ${startTime.slice(0, 5)} and ${endTime.slice(0, 5)}.`
+        );
+    }
+
+    const courseConflict = await Schedule.findOne({
+        where: {
+            day,
+            startTime: { [Op.lt]: endTime },
+            endTime: { [Op.gt]: startTime }
+        },
+        include: [
+            {
+                model: UnitOffering,
+                required: true,
+                where: offeringWhere
+            },
+            {
+                model: ScheduleCourse,
+                required: true,
+                where: {
+                    courseID: {
+                        [Op.in]: courseIDs
+                    }
+                }
+            }
+        ],
+        transaction
+    });
+
+    if (courseConflict) {
+        throw new Error(
+            `One or more selected courses already have a class on ${day} during this time.`
+        );
+    }
+};
+
+const saveSchedules = async ({
     offering,
     schedules,
     year,
     sem,
-    transaction
-) => {
-    if (!Array.isArray(schedules)) {
-        throw new Error("schedules must be an array.");
+    transaction,
+    excludeOfferingID = null
+}) => {
+    if (!Array.isArray(schedules) || schedules.length === 0) {
+        throw new Error("At least one schedule group is required.");
     }
 
-    for (const schedule of schedules) {
-        if (!Array.isArray(schedule.timeSlots) || !schedule.timeSlots.length) {
+    const submittedSlots = [];
+
+    for (const group of schedules) {
+        if (
+            !Array.isArray(group.timeSlots) ||
+            group.timeSlots.length === 0
+        ) {
             throw new Error(
                 "Each schedule group must contain at least one time slot."
             );
         }
 
         const courseIDs = await resolveScheduleCourses(
-            schedule,
+            group,
             offering.unitID,
             year,
             sem,
             transaction
         );
 
-        for (const slot of schedule.timeSlots) {
-            if (!validDays.includes(slot.day)) {
+        for (const slot of group.timeSlots) {
+            if (!VALID_DAYS.includes(slot.day)) {
                 throw new Error(`Invalid timetable day: ${slot.day}`);
-            }
-
-            if (!validTime(slot.startTime) || !validTime(slot.endTime)) {
-                throw new Error(
-                    "Time must use HH:mm or HH:mm:ss format."
-                );
             }
 
             const startTime = normaliseTime(slot.startTime);
             const endTime = normaliseTime(slot.endTime);
 
-            if (startTime >= endTime) {
+            if (!startTime || !endTime) {
                 throw new Error(
-                    "A schedule's endTime must be later than its startTime."
+                    "Time must use 24-hour HH:mm or HH:mm:ss format."
                 );
             }
 
-            const mode = slot.mode || slot.room || "online";
+            if (startTime >= endTime) {
+                throw new Error(
+                    "Schedule end time must be later than start time."
+                );
+            }
 
-            const [savedSchedule] = await Schedule.findOrCreate({
-                where: {
-                    unitOfferingID: offering.unitOfferingID,
-                    day: slot.day,
-                    startTime,
-                    endTime,
-                    mode
-                },
-                defaults: {
-                    unitOfferingID: offering.unitOfferingID,
-                    day: slot.day,
-                    startTime,
-                    endTime,
-                    mode
-                },
+            // Prevent overlaps inside the same request.
+            for (const previous of submittedSlots) {
+                if (
+                    previous.day === slot.day &&
+                    overlaps(
+                        startTime,
+                        endTime,
+                        previous.startTime,
+                        previous.endTime
+                    )
+                ) {
+                    const sameLecturer = true;
+                    const sharedCourse = courseIDs.some(
+                        (id) => previous.courseIDs.includes(id)
+                    );
+
+                    if (sameLecturer || sharedCourse) {
+                        throw new Error(
+                            `The submitted timetable contains overlapping sessions on ${slot.day}.`
+                        );
+                    }
+                }
+            }
+
+            await checkExistingConflicts({
+                lecturerID: offering.lecturerID,
+                courseIDs,
+                day: slot.day,
+                startTime,
+                endTime,
+                excludeOfferingID,
                 transaction
             });
 
-            for (const courseID of courseIDs) {
-                await ScheduleCourse.findOrCreate({
-                    where: {
-                        scheduleID: savedSchedule.scheduleID,
-                        courseID
-                    },
-                    defaults: {
-                        scheduleID: savedSchedule.scheduleID,
-                        courseID
-                    },
-                    transaction
-                });
-            }
+            submittedSlots.push({
+                day: slot.day,
+                startTime,
+                endTime,
+                courseIDs
+            });
+
+            const mode = String(
+                slot.mode || slot.room || "online"
+            ).trim();
+
+            const savedSchedule = await Schedule.create({
+                unitOfferingID: offering.unitOfferingID,
+                day: slot.day,
+                startTime,
+                endTime,
+                mode
+            }, { transaction });
+
+            await ScheduleCourse.bulkCreate(
+                courseIDs.map((courseID) => ({
+                    scheduleID: savedSchedule.scheduleID,
+                    courseID
+                })),
+                { transaction }
+            );
         }
     }
 };
 
-// CREATE UNIT OFFERING
+const getOfferingIncludes = () => [
+    { model: Unit },
+    {
+        model: Lecturer,
+        include: [
+            {
+                association: Lecturer.associations.user_tb,
+                attributes: ["userID", "fname", "sname", "profileUrl"]
+            }
+        ]
+    },
+    {
+        model: Schedule,
+        include: [
+            {
+                model: ScheduleCourse,
+                include: [{ model: Course }]
+            }
+        ]
+    }
+];
+
+// CREATE OFFERING
 export const unitOfferingReg = async (req, res) => {
     let transaction;
 
     try {
         const {
             unitID,
-            unitName,
             lecturerID,
             academicYear,
             year,
@@ -250,7 +404,7 @@ export const unitOfferingReg = async (req, res) => {
             schedules
         } = req.body;
 
-        validateOfferingPeriod({ academicYear, year, sem });
+        validatePeriod({ academicYear, year, sem });
 
         if (!Array.isArray(schedules) || !schedules.length) {
             return res.status(400).json({
@@ -260,31 +414,13 @@ export const unitOfferingReg = async (req, res) => {
 
         transaction = await sequelize.transaction();
 
-        const unit = await resolveUnit(
-            { unitID, unitName },
-            transaction
-        );
-
-        if (!unit) {
-            await transaction.rollback();
-            return res.status(404).json({
-                message: "Unit not found."
-            });
-        }
-
+        const unit = await resolveUnit(unitID, transaction);
         await resolveLecturer(lecturerID, transaction);
 
-        const [offering, created] = await UnitOffering.findOrCreate({
+        const existing = await UnitOffering.findOne({
             where: {
-                lecturerID,
                 unitID: unit.unitID,
-                academicYear: String(academicYear),
-                year: Number(year),
-                sem: Number(sem)
-            },
-            defaults: {
                 lecturerID,
-                unitID: unit.unitID,
                 academicYear: String(academicYear),
                 year: Number(year),
                 sem: Number(sem)
@@ -292,25 +428,38 @@ export const unitOfferingReg = async (req, res) => {
             transaction
         });
 
-        if (!created) {
+        if (existing) {
             throw new Error(
-                "This lecturer already has an offering for this unit and academic period."
+                "This lecturer already has this unit offering for the selected academic period."
             );
         }
 
-        await saveSchedules(
+        const offering = await UnitOffering.create({
+            unitID: unit.unitID,
+            lecturerID,
+            academicYear: String(academicYear),
+            year: Number(year),
+            sem: Number(sem)
+        }, { transaction });
+
+        await saveSchedules({
             offering,
             schedules,
             year,
             sem,
             transaction
-        );
+        });
 
         await transaction.commit();
 
+        const saved = await UnitOffering.findByPk(
+            offering.unitOfferingID,
+            { include: getOfferingIncludes() }
+        );
+
         return res.status(201).json({
             message: "Unit offering created successfully.",
-            unitOffering: offering
+            unitOffering: saved
         });
     } catch (error) {
         if (transaction && !transaction.finished) {
@@ -326,7 +475,6 @@ export const unitOfferingReg = async (req, res) => {
 };
 
 // SEARCH COURSES
-// Keeps the existing POST /fetchCourses endpoint and response key.
 export const fetchCourses = async (req, res) => {
     try {
         const searchTerm = String(
@@ -335,24 +483,33 @@ export const fetchCourses = async (req, res) => {
 
         if (searchTerm.length < 2) {
             return res.status(400).json({
-                message: "Enter at least two characters to search for a course."
+                message: "Enter at least two characters to search."
             });
         }
 
         const courses = await Course.findAll({
             where: {
-                courseName: {
-                    [Op.like]: `%${searchTerm}%`
-                }
+                [Op.or]: [
+                    {
+                        courseID: {
+                            [Op.like]: `%${searchTerm}%`
+                        }
+                    },
+                    {
+                        courseName: {
+                            [Op.like]: `%${searchTerm}%`
+                        }
+                    }
+                ]
             },
             attributes: ["courseID", "courseName"],
-            limit: 20,
+            limit: 30,
             order: [["courseName", "ASC"]]
         });
 
         return res.status(200).json({
-            courseName: courses.map(course => course.courseName),
-            courses
+            courses,
+            courseName: courses.map((course) => course.courseName)
         });
     } catch (error) {
         console.error("Fetch courses error:", error);
@@ -376,17 +533,13 @@ export const getAllUnitOfferings = async (req, res) => {
         if (req.query.year) where.year = Number(req.query.year);
         if (req.query.sem) where.sem = Number(req.query.sem);
 
-        // A lecturer can only view their own offerings.
         if (req.user.role === "lecturer") {
             where.lecturerID = req.user.userID;
         }
 
         const offerings = await UnitOffering.findAll({
             where,
-            include: [
-                { model: Unit },
-                { model: Lecturer }
-            ],
+            include: getOfferingIncludes(),
             order: [
                 ["academicYear", "DESC"],
                 ["year", "ASC"],
@@ -412,16 +565,7 @@ export const getUnitOfferingById = async (req, res) => {
     try {
         const offering = await UnitOffering.findByPk(
             req.params.unitOfferingID,
-            {
-                include: [
-                    { model: Unit },
-                    { model: Lecturer },
-                    {
-                        model: Schedule,
-                        include: [{ model: ScheduleCourse, include: [Course] }]
-                    }
-                ]
-            }
+            { include: getOfferingIncludes() }
         );
 
         if (!offering) {
@@ -435,7 +579,7 @@ export const getUnitOfferingById = async (req, res) => {
             offering.lecturerID !== req.user.userID
         ) {
             return res.status(403).json({
-                message: "You are not allowed to view this offering."
+                message: "You cannot view another lecturer's offering."
             });
         }
 
@@ -449,7 +593,7 @@ export const getUnitOfferingById = async (req, res) => {
     }
 };
 
-// UPDATE OFFERING
+// UPDATE OFFERING AND REPLACE ITS SCHEDULES
 export const updateUnitOffering = async (req, res) => {
     let transaction;
 
@@ -458,51 +602,41 @@ export const updateUnitOffering = async (req, res) => {
 
         const offering = await UnitOffering.findByPk(
             req.params.unitOfferingID,
-            { transaction, lock: transaction.LOCK.UPDATE }
+            {
+                transaction,
+                lock: transaction.LOCK.UPDATE
+            }
         );
 
         if (!offering) {
             await transaction.rollback();
+
             return res.status(404).json({
                 message: "Unit offering not found."
             });
         }
 
-        const {
-            unitID,
-            lecturerID,
-            academicYear,
-            year,
-            sem,
-            schedules
-        } = req.body;
-
-        const nextPeriod = {
-            academicYear: academicYear ?? offering.academicYear,
-            year: year ?? offering.year,
-            sem: sem ?? offering.sem
+        const next = {
+            unitID: req.body.unitID ?? offering.unitID,
+            lecturerID: req.body.lecturerID ?? offering.lecturerID,
+            academicYear:
+                req.body.academicYear ?? offering.academicYear,
+            year: req.body.year ?? offering.year,
+            sem: req.body.sem ?? offering.sem
         };
 
-        validateOfferingPeriod(nextPeriod);
+        validatePeriod(next);
 
-        const nextUnitID = unitID ?? offering.unitID;
-        const nextLecturerID = lecturerID ?? offering.lecturerID;
-
-        const unit = await Unit.findByPk(nextUnitID, { transaction });
-
-        if (!unit) {
-            throw new Error("The selected unit does not exist.");
-        }
-
-        await resolveLecturer(nextLecturerID, transaction);
+        await resolveUnit(next.unitID, transaction);
+        await resolveLecturer(next.lecturerID, transaction);
 
         const duplicate = await UnitOffering.findOne({
             where: {
-                lecturerID: nextLecturerID,
-                unitID: nextUnitID,
-                academicYear: String(nextPeriod.academicYear),
-                year: Number(nextPeriod.year),
-                sem: Number(nextPeriod.sem),
+                unitID: next.unitID,
+                lecturerID: next.lecturerID,
+                academicYear: String(next.academicYear),
+                year: Number(next.year),
+                sem: Number(next.sem),
                 unitOfferingID: {
                     [Op.ne]: offering.unitOfferingID
                 }
@@ -512,65 +646,79 @@ export const updateUnitOffering = async (req, res) => {
 
         if (duplicate) {
             throw new Error(
-                "Another offering already exists for this lecturer, unit and period."
+                "Another offering already exists for this lecturer, unit and academic period."
+            );
+        }
+
+        const hasNewSchedules = req.body.schedules !== undefined;
+
+        if (
+            hasNewSchedules &&
+            (!Array.isArray(req.body.schedules) ||
+                req.body.schedules.length === 0)
+        ) {
+            throw new Error(
+                "An offering must have at least one schedule. Do not submit an empty schedule list."
             );
         }
 
         await offering.update({
-            lecturerID: nextLecturerID,
-            unitID: nextUnitID,
-            academicYear: String(nextPeriod.academicYear),
-            year: Number(nextPeriod.year),
-            sem: Number(nextPeriod.sem)
+            unitID: next.unitID,
+            lecturerID: next.lecturerID,
+            academicYear: String(next.academicYear),
+            year: Number(next.year),
+            sem: Number(next.sem)
         }, { transaction });
 
-        if (schedules !== undefined) {
-            if (!Array.isArray(schedules)) {
-                throw new Error("schedules must be an array.");
-            }
-
-            const existingSchedules = await Schedule.findAll({
-                where: { unitOfferingID: offering.unitOfferingID },
+        if (hasNewSchedules) {
+            // Validate and write replacements in the same transaction.
+            // Exclude this offering from existing clash checks.
+            const oldSchedules = await Schedule.findAll({
+                where: {
+                    unitOfferingID: offering.unitOfferingID
+                },
                 attributes: ["scheduleID"],
                 transaction
             });
 
-            const scheduleIDs = existingSchedules.map(
-                item => item.scheduleID
-            );
+            const oldIDs = oldSchedules.map((row) => row.scheduleID);
 
-            if (scheduleIDs.length) {
+            if (oldIDs.length) {
                 await ScheduleCourse.destroy({
                     where: {
-                        scheduleID: { [Op.in]: scheduleIDs }
+                        scheduleID: { [Op.in]: oldIDs }
                     },
                     transaction
                 });
 
                 await Schedule.destroy({
                     where: {
-                        scheduleID: { [Op.in]: scheduleIDs }
+                        scheduleID: { [Op.in]: oldIDs }
                     },
                     transaction
                 });
             }
 
-            if (schedules.length) {
-                await saveSchedules(
-                    offering,
-                    schedules,
-                    nextPeriod.year,
-                    nextPeriod.sem,
-                    transaction
-                );
-            }
+            await saveSchedules({
+                offering,
+                schedules: req.body.schedules,
+                year: next.year,
+                sem: next.sem,
+                transaction,
+                excludeOfferingID: offering.unitOfferingID
+            });
         }
 
         await transaction.commit();
 
+        const updated = await UnitOffering.findByPk(
+            offering.unitOfferingID,
+            { include: getOfferingIncludes() }
+        );
+
         return res.status(200).json({
             message: "Unit offering updated successfully.",
-            unitOffering: offering
+            unitOffering: updated
         });
     } catch (error) {
         if (transaction && !transaction.finished) {
@@ -580,13 +728,12 @@ export const updateUnitOffering = async (req, res) => {
         console.error("Update unit offering error:", error);
 
         return res.status(400).json({
-            message: error.message || "Failed to update unit offering."
+            message: error.message || "Failed to update offering."
         });
     }
 };
 
 // DELETE OFFERING
-// An offering with enrollment records cannot be deleted.
 export const deleteUnitOffering = async (req, res) => {
     let transaction;
 
@@ -595,11 +742,15 @@ export const deleteUnitOffering = async (req, res) => {
 
         const offering = await UnitOffering.findByPk(
             req.params.unitOfferingID,
-            { transaction, lock: transaction.LOCK.UPDATE }
+            {
+                transaction,
+                lock: transaction.LOCK.UPDATE
+            }
         );
 
         if (!offering) {
             await transaction.rollback();
+
             return res.status(404).json({
                 message: "Unit offering not found."
             });
@@ -617,17 +768,35 @@ export const deleteUnitOffering = async (req, res) => {
 
             return res.status(409).json({
                 message:
-                    "This offering has student enrollment records and cannot be deleted. Preserve it for academic history."
+                    "This offering has student enrollment records. Preserve it for academic history."
+            });
+        }
+
+        const contentCount = await UnitOfferingContent.count({
+            where: {
+                unitOfferingID: offering.unitOfferingID
+            },
+            transaction
+        });
+
+        if (contentCount > 0) {
+            await transaction.rollback();
+
+            return res.status(409).json({
+                message:
+                    "This offering contains learning materials and cannot be deleted."
             });
         }
 
         const schedules = await Schedule.findAll({
-            where: { unitOfferingID: offering.unitOfferingID },
+            where: {
+                unitOfferingID: offering.unitOfferingID
+            },
             attributes: ["scheduleID"],
             transaction
         });
 
-        const scheduleIDs = schedules.map(item => item.scheduleID);
+        const scheduleIDs = schedules.map((row) => row.scheduleID);
 
         if (scheduleIDs.length) {
             await ScheduleCourse.destroy({
@@ -642,21 +811,6 @@ export const deleteUnitOffering = async (req, res) => {
                     scheduleID: { [Op.in]: scheduleIDs }
                 },
                 transaction
-            });
-        }
-        const contentCount = await UnitOfferingContent.count({
-            where: {
-                unitOfferingID: offering.unitOfferingID
-            },
-            transaction
-        });
-        
-        if (contentCount > 0) {
-            await transaction.rollback();
-        
-            return res.status(409).json({
-                message:
-                    "This offering contains learning materials and cannot be deleted."
             });
         }
 
@@ -679,7 +833,7 @@ export const deleteUnitOffering = async (req, res) => {
     }
 };
 
-// STUDENT: GET OFFERINGS FOR THE STUDENT'S CURRENT COURSE PERIOD
+// STUDENT: CURRENT COURSE/YEAR/SEMESTER OFFERINGS
 export const getUnitOffering = async (req, res) => {
     try {
         const student = await Student.findByPk(req.user.userID, {
@@ -703,7 +857,7 @@ export const getUnitOffering = async (req, res) => {
         ) {
             return res.status(400).json({
                 message:
-                    "The student's class academic period has not been configured."
+                    "The student's current academic period has not been configured."
             });
         }
 
@@ -717,7 +871,7 @@ export const getUnitOffering = async (req, res) => {
         });
 
         const unitIDs = [
-            ...new Set(curriculum.map(item => item.unitID))
+            ...new Set(curriculum.map((row) => row.unitID))
         ];
 
         if (!unitIDs.length) {
@@ -733,17 +887,12 @@ export const getUnitOffering = async (req, res) => {
                 year: studentClass.currentYear,
                 sem: studentClass.currentSem
             },
-            include: [
-                { model: Unit },
-                { model: Lecturer }
-            ]
+            include: getOfferingIncludes()
         });
 
-        return res.status(200).json({
-            offeredUnits
-        });
+        return res.status(200).json({ offeredUnits });
     } catch (error) {
-        console.error("Get student unit offerings error:", error);
+        console.error("Get student offerings error:", error);
 
         return res.status(500).json({
             message: "Failed to retrieve available unit offerings."

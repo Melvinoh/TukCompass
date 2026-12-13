@@ -1,5 +1,5 @@
 
-// backend_API/controllers/academics/timetableController.js
+import { Op } from "sequelize";
 
 import { UnitOffering } from "../../modules/Acdemics/unitOffering.js";
 import { Student } from "../../modules/Acdemics/students.js";
@@ -15,14 +15,6 @@ import {
     getYearSemister
 } from "../../middlewares/academicProgression.js";
 
-const FIXED_SLOTS = [
-    { startTime: "07:00", endTime: "09:00" },
-    { startTime: "09:00", endTime: "11:00" },
-    { startTime: "11:00", endTime: "13:00" },
-    { startTime: "14:00", endTime: "16:00" },
-    { startTime: "16:00", endTime: "18:00" }
-];
-
 const WEEK_DAYS = [
     "Monday",
     "Tuesday",
@@ -31,74 +23,18 @@ const WEEK_DAYS = [
     "Friday"
 ];
 
-const capitalizeDay = (day = "") =>
-    day.charAt(0).toUpperCase() + day.slice(1).toLowerCase();
+const normaliseDay = (day = "") => {
+    const value = String(day).trim().toLowerCase();
 
-const formatTime = (time = "") => {
+    return value
+        ? value.charAt(0).toUpperCase() + value.slice(1)
+        : "";
+};
+
+const normaliseTime = (time = "") => {
     const [hours = "00", minutes = "00"] = String(time).split(":");
 
     return `${hours.padStart(2, "0")}:${minutes.padStart(2, "0")}`;
-};
-
-const createEmptyTimetable = () =>
-    FIXED_SLOTS.map(slot => ({
-        startTime: slot.startTime,
-        endTime: slot.endTime,
-        key: `${slot.startTime}-${slot.endTime}`,
-        sessions: {
-            Monday: null,
-            Tuesday: null,
-            Wednesday: null,
-            Thursday: null,
-            Friday: null
-        }
-    }));
-
-const transformToFixedTimetable = (sessions) => {
-    const timetable = createEmptyTimetable();
-
-    for (const session of sessions) {
-        const day = capitalizeDay(session.day);
-        const startTime = formatTime(session.startTime);
-        const endTime = formatTime(session.endTime);
-
-        if (!WEEK_DAYS.includes(day)) continue;
-
-        const slot = timetable.find(
-            item =>
-                item.startTime === startTime &&
-                item.endTime === endTime
-        );
-
-        if (!slot) continue;
-
-        // Keep multiple sessions in the same timetable cell
-        // instead of silently replacing an earlier session.
-        const existing = slot.sessions[day];
-
-        const formattedSession = {
-            unitName: session.unitName,
-            unitID: session.unitID,
-            unitOfferingID: session.unitOfferingID,
-            lecturerName: session.lecturerName,
-            lecturerProfile: session.lecturerProfile || null,
-            courseName: session.courseName || null,
-            mode: session.mode || "online"
-        };
-
-        if (!existing) {
-            slot.sessions[day] = formattedSession;
-        } else if (Array.isArray(existing)) {
-            existing.push(formattedSession);
-        } else {
-            slot.sessions[day] = [
-                existing,
-                formattedSession
-            ];
-        }
-    }
-
-    return timetable;
 };
 
 const getLecturerDetails = (lecturer) => {
@@ -108,19 +44,239 @@ const getLecturerDetails = (lecturer) => {
         lecturerName: user
             ? `${user.fname || ""} ${user.sname || ""}`.trim()
             : lecturer?.lecturerID || "Lecturer",
+
         lecturerProfile: user?.profileUrl || null
     };
+};
+
+const getScheduleIncludes = () => [
+    {
+        model: Unit,
+        attributes: ["unitID", "unitName"]
+    },
+    {
+        model: Lecturer,
+        include: [
+            {
+                model: User,
+                attributes: [
+                    "userID",
+                    "fname",
+                    "sname",
+                    "profileUrl"
+                ]
+            }
+        ]
+    },
+    {
+        model: Schedule,
+        include: [
+            {
+                model: ScheduleCourse,
+                include: [
+                    {
+                        model: Course,
+                        attributes: ["courseID", "courseName"]
+                    }
+                ]
+            }
+        ]
+    }
+];
+
+const toSession = (offering, schedule) => {
+    const lecturer = getLecturerDetails(
+        offering.lecturers_tb
+    );
+
+    const courses = [
+        ...new Map(
+            (schedule.scheduleCourse_tbs || [])
+                .map((row) => row.course_tb)
+                .filter(Boolean)
+                .map((course) => [
+                    course.courseID,
+                    {
+                        courseID: course.courseID,
+                        courseName: course.courseName
+                    }
+                ])
+        ).values()
+    ];
+
+    const unit = offering.units_tb;
+
+    return {
+        scheduleID: schedule.scheduleID,
+        unitOfferingID: offering.unitOfferingID,
+
+        unitID: unit?.unitID || offering.unitID,
+        unitName: unit?.unitName || "Unit",
+
+        lecturerID: offering.lecturerID,
+        lecturerName: lecturer.lecturerName,
+        lecturerProfile: lecturer.lecturerProfile,
+
+        academicYear: offering.academicYear,
+        year: offering.year,
+        sem: offering.sem,
+
+        day: normaliseDay(schedule.day),
+        startTime: normaliseTime(schedule.startTime),
+        endTime: normaliseTime(schedule.endTime),
+        mode: schedule.mode || "online",
+
+        courses,
+        courseIDs: courses.map((course) => course.courseID),
+        courseNames: courses.map((course) => course.courseName)
+    };
+};
+
+/**
+ * Returns saved sessions as a list.
+ * This is the admin timetable response and is read-only.
+ */
+export const getAdminTimetable = async (req, res) => {
+    try {
+        const where = {};
+
+        if (req.query.academicYear) {
+            where.academicYear = req.query.academicYear;
+        }
+
+        if (req.query.year) {
+            where.year = Number(req.query.year);
+        }
+
+        if (req.query.sem) {
+            where.sem = Number(req.query.sem);
+        }
+
+        if (req.query.unitID) {
+            where.unitID = req.query.unitID;
+        }
+
+        if (req.query.lecturerID) {
+            where.lecturerID = req.query.lecturerID;
+        }
+
+        const offerings = await UnitOffering.findAll({
+            where,
+            include: getScheduleIncludes(),
+            order: [
+                ["academicYear", "DESC"],
+                ["year", "ASC"],
+                ["sem", "ASC"]
+            ]
+        });
+
+        const sessions = [];
+
+        for (const offering of offerings) {
+            for (const schedule of offering.schedule_tbs || []) {
+                sessions.push(toSession(offering, schedule));
+            }
+        }
+
+        sessions.sort((a, b) => {
+            const dayDifference =
+                WEEK_DAYS.indexOf(a.day) -
+                WEEK_DAYS.indexOf(b.day);
+
+            if (dayDifference !== 0) {
+                return dayDifference;
+            }
+
+            return a.startTime.localeCompare(b.startTime);
+        });
+
+        return res.status(200).json({
+            count: sessions.length,
+            sessions
+        });
+    } catch (error) {
+        console.error("Get admin timetable error:", error);
+
+        return res.status(500).json({
+            message: "Failed to retrieve timetable."
+        });
+    }
+};
+
+/**
+ * Creates a timetable grid using the actual saved time ranges.
+ * It does not assume that every class uses fixed two-hour slots.
+ */
+const transformToTimetable = (sessions) => {
+    const slotMap = new Map();
+
+    for (const session of sessions) {
+        const day = normaliseDay(session.day);
+
+        if (!WEEK_DAYS.includes(day)) continue;
+
+        const startTime = normaliseTime(session.startTime);
+        const endTime = normaliseTime(session.endTime);
+
+        const key = `${startTime}-${endTime}`;
+
+        if (!slotMap.has(key)) {
+            slotMap.set(key, {
+                key,
+                startTime,
+                endTime,
+                sessions: {
+                    Monday: null,
+                    Tuesday: null,
+                    Wednesday: null,
+                    Thursday: null,
+                    Friday: null
+                }
+            });
+        }
+
+        const row = slotMap.get(key);
+
+        const formatted = {
+            scheduleID: session.scheduleID,
+            unitName: session.unitName,
+            unitID: session.unitID,
+            unitOfferingID: session.unitOfferingID,
+            lecturerName: session.lecturerName,
+            lecturerProfile: session.lecturerProfile,
+            courseName: session.courseNames?.join(", ") || null,
+            courseIDs: session.courseIDs || [],
+            mode: session.mode
+        };
+
+        const existing = row.sessions[day];
+
+        if (!existing) {
+            row.sessions[day] = formatted;
+        } else if (Array.isArray(existing)) {
+            existing.push(formatted);
+        } else {
+            row.sessions[day] = [existing, formatted];
+        }
+    }
+
+    return [...slotMap.values()].sort((a, b) =>
+        a.startTime.localeCompare(b.startTime)
+    );
 };
 
 // STUDENT TIMETABLE
 export const getStudentsTimetable = async (req, res) => {
     try {
-        const student = await Student.findByPk(req.user.userID, {
-            include: [
-                { model: Class },
-                { model: Course }
-            ]
-        });
+        const student = await Student.findByPk(
+            req.user.userID,
+            {
+                include: [
+                    { model: Class },
+                    { model: Course }
+                ]
+            }
+        );
 
         if (!student) {
             return res.status(404).json({
@@ -129,7 +285,8 @@ export const getStudentsTimetable = async (req, res) => {
         }
 
         const studentClass = student.class_tb;
-        const courseID = student.courseID || student.course_tb?.courseID;
+        const courseID =
+            student.courseID || student.course_tb?.courseID;
 
         if (!studentClass || !courseID) {
             return res.status(400).json({
@@ -149,21 +306,26 @@ export const getStudentsTimetable = async (req, res) => {
 
         const scheduleRows = await ScheduleCourse.findAll({
             where: { courseID },
+
             include: [
                 {
                     model: Schedule,
                     required: true,
+
                     include: [
                         {
                             model: UnitOffering,
                             required: true,
+
                             where: {
                                 year: Year,
                                 sem: semister,
                                 academicYear
                             },
+
                             include: [
                                 { model: Unit },
+
                                 {
                                     model: Lecturer,
                                     include: [
@@ -182,9 +344,6 @@ export const getStudentsTimetable = async (req, res) => {
                         }
                     ]
                 }
-            ],
-            order: [
-                ["scheduleID", "ASC"]
             ]
         });
 
@@ -198,20 +357,28 @@ export const getStudentsTimetable = async (req, res) => {
                 continue;
             }
 
-            const lecturerDetails = getLecturerDetails(
+            const lecturer = getLecturerDetails(
                 offering.lecturers_tb
             );
 
             sessions.push({
+                scheduleID: schedule.scheduleID,
                 day: schedule.day,
                 startTime: schedule.startTime,
                 endTime: schedule.endTime,
-                unitName: offering.units_tb.unitName,
+
                 unitID: offering.units_tb.unitID,
+                unitName: offering.units_tb.unitName,
                 unitOfferingID: offering.unitOfferingID,
-                lecturerName: lecturerDetails.lecturerName,
-                lecturerProfile: lecturerDetails.lecturerProfile,
-                courseName: student.course_tb?.courseName || null,
+
+                lecturerName: lecturer.lecturerName,
+                lecturerProfile: lecturer.lecturerProfile,
+
+                courseNames: [
+                    student.course_tb?.courseName
+                ].filter(Boolean),
+
+                courseIDs: [courseID],
                 mode: schedule.mode
             });
         }
@@ -220,14 +387,13 @@ export const getStudentsTimetable = async (req, res) => {
             academicYear,
             year: Year,
             semester: semister,
-            timetable: transformToFixedTimetable(sessions)
+            timetable: transformToTimetable(sessions)
         });
     } catch (error) {
         console.error("Get student timetable error:", error);
 
         return res.status(500).json({
-            message: "Failed to retrieve student timetable.",
-            error: error.message
+            message: "Failed to retrieve student timetable."
         });
     }
 };
@@ -235,22 +401,24 @@ export const getStudentsTimetable = async (req, res) => {
 // LECTURER TIMETABLE
 export const getLecturerTimetable = async (req, res) => {
     try {
-        // lecturerID is the same user ID according to your model.
         const lecturerID = req.user.userID;
 
-        const lecturer = await Lecturer.findByPk(lecturerID, {
-            include: [
-                {
-                    model: User,
-                    attributes: [
-                        "userID",
-                        "fname",
-                        "sname",
-                        "profileUrl"
-                    ]
-                }
-            ]
-        });
+        const lecturer = await Lecturer.findByPk(
+            lecturerID,
+            {
+                include: [
+                    {
+                        model: User,
+                        attributes: [
+                            "userID",
+                            "fname",
+                            "sname",
+                            "profileUrl"
+                        ]
+                    }
+                ]
+            }
+        );
 
         if (!lecturer) {
             return res.status(404).json({
@@ -260,46 +428,7 @@ export const getLecturerTimetable = async (req, res) => {
 
         const offerings = await UnitOffering.findAll({
             where: { lecturerID },
-            include: [
-                {
-                    model: Unit,
-                    attributes: [
-                        "unitID",
-                        "unitName"
-                    ]
-                },
-                {
-                    model: Lecturer,
-                    include: [
-                        {
-                            model: User,
-                            attributes: [
-                                "userID",
-                                "fname",
-                                "sname",
-                                "profileUrl"
-                            ]
-                        }
-                    ]
-                },
-                {
-                    model: Schedule,
-                    include: [
-                        {
-                            model: ScheduleCourse,
-                            include: [
-                                {
-                                    model: Course,
-                                    attributes: [
-                                        "courseID",
-                                        "courseName"
-                                    ]
-                                }
-                            ]
-                        }
-                    ]
-                }
-            ],
+            include: getScheduleIncludes(),
             order: [
                 ["academicYear", "DESC"],
                 ["year", "ASC"],
@@ -310,46 +439,19 @@ export const getLecturerTimetable = async (req, res) => {
         const sessions = [];
 
         for (const offering of offerings) {
-            const unit = offering.units_tb;
-            const lecturerDetails = getLecturerDetails(
-                offering.lecturers_tb
-            );
-
-            const schedules = offering.schedule_tbs || [];
-
-            for (const schedule of schedules) {
-                const courseNames = [
-                    ...new Set(
-                        (schedule.scheduleCourse_tbs || [])
-                            .map(item => item.course_tb?.courseName)
-                            .filter(Boolean)
-                    )
-                ];
-
-                sessions.push({
-                    day: schedule.day,
-                    startTime: schedule.startTime,
-                    endTime: schedule.endTime,
-                    unitName: unit?.unitName || "Unit",
-                    unitID: unit?.unitID || offering.unitID,
-                    unitOfferingID: offering.unitOfferingID,
-                    lecturerName: lecturerDetails.lecturerName,
-                    lecturerProfile: lecturerDetails.lecturerProfile,
-                    courseName: courseNames.join(", ") || null,
-                    mode: schedule.mode
-                });
+            for (const schedule of offering.schedule_tbs || []) {
+                sessions.push(toSession(offering, schedule));
             }
         }
 
         return res.status(200).json({
-            timetable: transformToFixedTimetable(sessions)
+            timetable: transformToTimetable(sessions)
         });
     } catch (error) {
         console.error("Get lecturer timetable error:", error);
 
         return res.status(500).json({
-            message: "Failed to retrieve lecturer timetable.",
-            error: error.message
+            message: "Failed to retrieve lecturer timetable."
         });
     }
 };
