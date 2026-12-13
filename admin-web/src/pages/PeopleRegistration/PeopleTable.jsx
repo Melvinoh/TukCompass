@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 
 import FloatingField from "../../components/FloatingField/FloatingField";
-
+import "./PeopleTable.css";
 function PeopleTable({
   records,
   loading,

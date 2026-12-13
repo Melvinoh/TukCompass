@@ -339,3 +339,51 @@ export const classConfig = {
         }
     ]
 };
+
+// UNIT CONFIGURATION
+export const unitConfig = {
+    singular: "Unit",
+    plural: "Units",
+    description: "Create and manage academic units offered across your institution.",
+    endpoint: "/unit",
+    createPath: "/addUnit",
+    idKey: "unitID",
+    nameKey: "unitName",
+
+    fields: [
+        {
+            key: "unitID",
+            label: "Unit code / ID",
+            required: true,
+            placeholder: "e.g. ICT101"
+        },
+        {
+            key: "unitName",
+            label: "Unit name",
+            required: true,
+            placeholder: "e.g. Introduction to Computing"
+        },
+        {
+            key: "unitDescription",
+            label: "Unit description",
+            type: "textarea",
+            required: false,
+            placeholder: "Describe what this unit covers"
+        }
+    ],
+
+    tableColumns: [
+        {
+            key: "unitID",
+            label: "Unit code"
+        },
+        {
+            key: "unitName",
+            label: "Unit name"
+        },
+        {
+            key: "unitDescription",
+            label: "Description"
+        }
+    ]
+};

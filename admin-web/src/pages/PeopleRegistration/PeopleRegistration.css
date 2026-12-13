@@ -466,11 +466,18 @@
   animation: people-spin 0.9s linear infinite;
 }
 
+@-webkit-keyframes people-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 @keyframes people-spin {
   to {
     transform: rotate(360deg);
   }
 }
+
+
 
 /* Dark theme */
 
