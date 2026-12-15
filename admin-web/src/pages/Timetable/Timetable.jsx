@@ -1,17 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
     CalendarDays,
-    ChevronLeft,
-    ChevronRight,
     Clock3,
     Plus,
     RefreshCw,
     Search,
     X,
-    MapPin,
     UserRound,
     BookOpen,
-    Pencil,
     Trash2,
     AlertCircle,
     CheckCircle2
@@ -21,13 +17,8 @@ import api from "../../services/api";
 import "./Timetable.css";
 
 const DAYS = [
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday",
-    "Sunday"
+    "Monday", "Tuesday", "Wednesday", "Thursday",
+    "Friday", "Saturday", "Sunday"
 ];
 
 const START_HOUR = 7;
@@ -36,13 +27,8 @@ const SLOT_MINUTES = 30;
 const ROW_HEIGHT = 30;
 
 const COLORS = [
-    "mint",
-    "blue",
-    "purple",
-    "orange",
-    "pink",
-    "teal",
-    "indigo"
+    "mint", "blue", "purple", "orange",
+    "pink", "teal", "indigo"
 ];
 
 const toMinutes = (time) => {
@@ -60,11 +46,26 @@ const toTime = (minutes) => {
 
 const formatTime = (time) => {
     if (!time) return "";
-    const [hours, minutes] = time.split(":").map(Number);
+
+    const [hours, minutes] = String(time).split(":").map(Number);
     const suffix = hours >= 12 ? "PM" : "AM";
     const displayHour = hours % 12 || 12;
 
     return `${displayHour}:${String(minutes).padStart(2, "0")} ${suffix}`;
+};
+
+const extractRows = (response, keys = []) => {
+    const data = response?.data;
+
+    if (Array.isArray(data)) return data;
+
+    for (const key of keys) {
+        if (Array.isArray(data?.[key])) return data[key];
+    }
+
+    if (Array.isArray(data?.data)) return data.data;
+
+    return [];
 };
 
 const getCourseRows = (schedule) => {
@@ -78,7 +79,7 @@ const getOfferingCourses = (offering) => {
 
     (offering?.schedule_tbs || []).forEach((schedule) => {
         getCourseRows(schedule).forEach((course) => {
-            map.set(course.courseID, {
+            map.set(String(course.courseID), {
                 courseID: course.courseID,
                 courseName: course.courseName
             });
@@ -88,11 +89,23 @@ const getOfferingCourses = (offering) => {
     return [...map.values()];
 };
 
-const getSchedulePayload = (offering, editedScheduleID, replacement, remove = false) => {
+/*
+ * The update endpoint replaces every schedule belonging to an offering.
+ * Always reconstruct the complete schedule list before submitting an update.
+ */
+const getSchedulePayload = (
+    offering,
+    editedScheduleID,
+    replacement,
+    remove = false
+) => {
     const groups = new Map();
 
     (offering?.schedule_tbs || []).forEach((schedule) => {
-        if (remove && String(schedule.scheduleID) === String(editedScheduleID)) {
+        if (
+            remove &&
+            String(schedule.scheduleID) === String(editedScheduleID)
+        ) {
             return;
         }
 
@@ -130,7 +143,10 @@ const getSchedulePayload = (offering, editedScheduleID, replacement, remove = fa
     });
 
     if (replacement && !editedScheduleID) {
-        const courseIDs = [...replacement.courseIDs].map(String).sort();
+        const courseIDs = [...replacement.courseIDs]
+            .map(String)
+            .sort();
+
         const key = courseIDs.join("|");
 
         if (!groups.has(key)) {
@@ -180,36 +196,60 @@ const getSessionColor = (session) => {
     return COLORS[Math.abs(hash) % COLORS.length];
 };
 
+const getDefaultAcademicYear = () => {
+    const year = new Date().getFullYear();
+    return `${year}/${year + 1}`;
+};
+
 function TimetableModal({
     open,
     onClose,
     onSave,
     onDelete,
     offerings,
-    sessions,
+    units,
+    lecturers,
     initial,
     saving,
     error
 }) {
     const editing = Boolean(initial?.scheduleID);
 
+    const [creationMode, setCreationMode] = useState("new");
+
     const [offeringID, setOfferingID] = useState("");
+    const [unitID, setUnitID] = useState("");
+    const [lecturerID, setLecturerID] = useState("");
+    const [academicYear, setAcademicYear] = useState(getDefaultAcademicYear());
+    const [studyYear, setStudyYear] = useState("1");
+    const [semester, setSemester] = useState("1");
+
     const [day, setDay] = useState("Monday");
     const [startTime, setStartTime] = useState("08:00");
     const [endTime, setEndTime] = useState("10:00");
     const [mode, setMode] = useState("physical");
-    const [courseIDs, setCourseIDs] = useState([]);
 
+    const [courseIDs, setCourseIDs] = useState([]);
+    const [eligibleCourses, setEligibleCourses] = useState([]);
+    const [coursesLoading, setCoursesLoading] = useState(false);
+    const [coursesError, setCoursesError] = useState("");
+
+    const selectedOffering = offerings.find(
+        (item) =>
+            String(item.unitOfferingID) === String(offeringID)
+    );
+
+    const existingOfferingCourses = getOfferingCourses(selectedOffering);
+
+    /*
+     * Reset the modal whenever it is opened.
+     */
     useEffect(() => {
         if (!open) return;
 
-        const currentOffering = editing
-            ? offerings.find(
-                (item) =>
-                    String(item.unitOfferingID) ===
-                    String(initial.unitOfferingID)
-            )
-            : null;
+        const isEditing = Boolean(initial?.scheduleID);
+
+        setCreationMode(isEditing ? "existing" : "new");
 
         setOfferingID(
             initial?.unitOfferingID
@@ -217,54 +257,169 @@ function TimetableModal({
                 : ""
         );
 
+        setUnitID("");
+        setLecturerID("");
+        setAcademicYear(getDefaultAcademicYear());
+        setStudyYear("1");
+        setSemester("1");
+
         setDay(initial?.day || "Monday");
         setStartTime(initial?.startTime || "08:00");
         setEndTime(initial?.endTime || "10:00");
         setMode(initial?.mode || "physical");
 
-        if (editing) {
-            setCourseIDs((initial?.courseIDs || []).map(String));
-        } else {
-            setCourseIDs(
-                getOfferingCourses(currentOffering).map(
-                    (course) => String(course.courseID)
-                )
-            );
-        }
-    }, [open, initial, editing, offerings]);
+        setCourseIDs(
+            (initial?.courseIDs || []).map(String)
+        );
 
-    const selectedOffering = offerings.find(
-        (item) =>
-            String(item.unitOfferingID) === String(offeringID)
-    );
+        setEligibleCourses([]);
+        setCoursesError("");
+    }, [open, initial]);
 
-    const availableCourses = getOfferingCourses(selectedOffering);
-
+    /*
+     * For a new offering, retrieve only courses that have the
+     * selected unit in the selected study year and semester.
+     *
+     * Academic year is deliberately not sent to this endpoint:
+     * curriculum membership is based on unit, year and semester.
+     */
     useEffect(() => {
-        if (!selectedOffering || editing) return;
+        if (
+            !open ||
+            editing ||
+            creationMode !== "new" ||
+            !unitID ||
+            !studyYear ||
+            !semester
+        ) {
+            setEligibleCourses([]);
+            return;
+        }
+
+        let cancelled = false;
+
+        const loadEligibleCourses = async () => {
+            setCoursesLoading(true);
+            setCoursesError("");
+            setEligibleCourses([]);
+            setCourseIDs([]);
+
+            try {
+                const response = await api.get(
+                    "/admin/courses-for-unit",
+                    {
+                        params: {
+                            unitID,
+                            year: studyYear,
+                            sem: semester
+                        }
+                    }
+                );
+
+                if (cancelled) return;
+
+                const courses = response.data?.courses || [];
+
+                setEligibleCourses(courses);
+            } catch (err) {
+                if (cancelled) return;
+
+                setCoursesError(
+                    err.response?.data?.message ||
+                    "Unable to load courses for this unit and academic period."
+                );
+            } finally {
+                if (!cancelled) {
+                    setCoursesLoading(false);
+                }
+            }
+        };
+
+        loadEligibleCourses();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [
+        open,
+        editing,
+        creationMode,
+        unitID,
+        studyYear,
+        semester
+    ]);
+
+    /*
+     * When an existing offering is selected, make its existing
+     * course associations available for the additional session.
+     */
+    useEffect(() => {
+        if (
+            !open ||
+            editing ||
+            creationMode !== "existing" ||
+            !selectedOffering
+        ) {
+            return;
+        }
 
         setCourseIDs(
-            getOfferingCourses(selectedOffering).map(
+            existingOfferingCourses.map(
                 (course) => String(course.courseID)
             )
         );
-    }, [offeringID, selectedOffering, editing]);
+    }, [
+        open,
+        editing,
+        creationMode,
+        offeringID
+    ]);
 
     if (!open) return null;
 
     const toggleCourse = (id) => {
+        const value = String(id);
+
         setCourseIDs((previous) =>
-            previous.includes(String(id))
-                ? previous.filter((item) => item !== String(id))
-                : [...previous, String(id)]
+            previous.includes(value)
+                ? previous.filter((item) => item !== value)
+                : [...previous, value]
         );
     };
+
+    const changeCreationMode = (nextMode) => {
+        if (editing || saving) return;
+
+        setCreationMode(nextMode);
+        setCourseIDs([]);
+        setCoursesError("");
+        setEligibleCourses([]);
+
+        if (nextMode === "new") {
+            setOfferingID("");
+        } else {
+            setUnitID("");
+            setLecturerID("");
+        }
+    };
+
+    const availableCourses = editing
+        ? existingOfferingCourses
+        : creationMode === "new"
+            ? eligibleCourses
+            : existingOfferingCourses;
 
     const submit = (event) => {
         event.preventDefault();
 
         onSave({
+            creationMode,
             unitOfferingID: offeringID,
+            unitID,
+            lecturerID,
+            academicYear: academicYear.trim(),
+            year: studyYear,
+            sem: semester,
             day,
             startTime,
             endTime,
@@ -296,13 +451,13 @@ function TimetableModal({
                             <h2 id="tt-modal-title">
                                 {editing
                                     ? "Edit timetable session"
-                                    : "Create timetable session"}
+                                    : "Timetable setup"}
                             </h2>
 
                             <p>
                                 {editing
                                     ? "Update this class schedule."
-                                    : "Add a class to the weekly timetable."}
+                                    : "Create a new unit offering or schedule an existing one."}
                             </p>
                         </div>
                     </div>
@@ -317,6 +472,45 @@ function TimetableModal({
                     </button>
                 </div>
 
+                {!editing && (
+                    <div
+                        style={{
+                            display: "grid",
+                            gridTemplateColumns: "1fr 1fr",
+                            gap: 8,
+                            padding: "14px 21px 0"
+                        }}
+                    >
+                        <button
+                            type="button"
+                            className={
+                                creationMode === "new"
+                                    ? "tt-primary-button"
+                                    : "tt-secondary-button"
+                            }
+                            onClick={() => changeCreationMode("new")}
+                            disabled={saving}
+                        >
+                            <Plus size={15} />
+                            New offering
+                        </button>
+
+                        <button
+                            type="button"
+                            className={
+                                creationMode === "existing"
+                                    ? "tt-primary-button"
+                                    : "tt-secondary-button"
+                            }
+                            onClick={() => changeCreationMode("existing")}
+                            disabled={saving}
+                        >
+                            <CalendarDays size={15} />
+                            Existing offering
+                        </button>
+                    </div>
+                )}
+
                 <form onSubmit={submit}>
                     <div className="tt-modal-body">
                         {error && (
@@ -326,57 +520,193 @@ function TimetableModal({
                             </div>
                         )}
 
-                        <div className="tt-field">
-                            <label>Unit offering</label>
+                        {creationMode === "new" && !editing && (
+                            <>
+                                <div className="tt-field">
+                                    <label>Academic unit</label>
 
-                            <select
-                                value={offeringID}
-                                onChange={(event) =>
-                                    setOfferingID(event.target.value)
-                                }
-                                required
-                                disabled={editing}
-                            >
-                                <option value="">
-                                    Select an existing unit offering
-                                </option>
+                                    <select
+                                        value={unitID}
+                                        onChange={(event) => {
+                                            setUnitID(event.target.value);
+                                            setCourseIDs([]);
+                                        }}
+                                        required
+                                    >
+                                        <option value="">Select a unit</option>
 
-                                {offerings.map((offering) => {
-                                    const unit = getOfferingUnit(offering);
+                                        {units.map((unit) => (
+                                            <option
+                                                key={unit.unitID}
+                                                value={unit.unitID}
+                                            >
+                                                {unit.unitID} — {unit.unitName}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
 
-                                    return (
-                                        <option
-                                            key={offering.unitOfferingID}
-                                            value={offering.unitOfferingID}
+                                <div className="tt-field">
+                                    <label>Lecturer</label>
+
+                                    <select
+                                        value={lecturerID}
+                                        onChange={(event) =>
+                                            setLecturerID(event.target.value)
+                                        }
+                                        required
+                                    >
+                                        <option value="">Select a lecturer</option>
+
+                                        {lecturers.map((lecturer) => (
+                                            <option
+                                                key={lecturer.userID}
+                                                value={lecturer.userID}
+                                            >
+                                                {lecturer.fname} {lecturer.sname}
+                                                {" · "}
+                                                {lecturer.userID}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                <div className="tt-form-grid">
+                                    <div className="tt-field">
+                                        <label>Academic year</label>
+
+                                        <input
+                                            type="text"
+                                            value={academicYear}
+                                            onChange={(event) =>
+                                                setAcademicYear(event.target.value)
+                                            }
+                                            placeholder="e.g. 2026/2027"
+                                            maxLength={10}
+                                            required
+                                        />
+                                    </div>
+
+                                    <div className="tt-field">
+                                        <label>Study year</label>
+
+                                        <select
+                                            value={studyYear}
+                                            onChange={(event) => {
+                                                setStudyYear(event.target.value);
+                                                setCourseIDs([]);
+                                            }}
+                                            required
                                         >
-                                            {unit.unitID} — {unit.unitName}
-                                            {" · "}
-                                            Year {offering.year}, Sem {offering.sem}
-                                        </option>
-                                    );
-                                })}
-                            </select>
+                                            {[1, 2, 3, 4, 5, 6].map((year) => (
+                                                <option key={year} value={year}>
+                                                    Year {year}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
 
-                            {editing && (
-                                <small>
-                                    The unit offering cannot be changed from this editor.
-                                </small>
-                            )}
-                        </div>
+                                    <div className="tt-field">
+                                        <label>Semester</label>
 
-                        {selectedOffering && (
+                                        <select
+                                            value={semester}
+                                            onChange={(event) => {
+                                                setSemester(event.target.value);
+                                                setCourseIDs([]);
+                                            }}
+                                            required
+                                        >
+                                            {[1, 2, 3].map((sem) => (
+                                                <option key={sem} value={sem}>
+                                                    Semester {sem}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                </div>
+                            </>
+                        )}
+
+                        {creationMode === "existing" && (
+                            <div className="tt-field">
+                                <label>Existing unit offering</label>
+
+                                <select
+                                    value={offeringID}
+                                    onChange={(event) =>
+                                        setOfferingID(event.target.value)
+                                    }
+                                    required
+                                    disabled={editing}
+                                >
+                                    <option value="">
+                                        Select an existing offering
+                                    </option>
+
+                                    {offerings.map((offering) => {
+                                        const unit = getOfferingUnit(offering);
+
+                                        return (
+                                            <option
+                                                key={offering.unitOfferingID}
+                                                value={offering.unitOfferingID}
+                                            >
+                                                {unit.unitID} — {unit.unitName}
+                                                {" · "}
+                                                {offering.academicYear}
+                                                {" · Year "}
+                                                {offering.year}
+                                                {" · Sem "}
+                                                {offering.sem}
+                                            </option>
+                                        );
+                                    })}
+                                </select>
+
+                                {editing && (
+                                    <small>
+                                        The offering cannot be changed from this editor.
+                                    </small>
+                                )}
+                            </div>
+                        )}
+
+                        {selectedOffering && creationMode === "existing" && (
                             <div className="tt-offering-summary">
                                 <div>
                                     <span>Lecturer</span>
-                                    <strong>{getLecturerName(selectedOffering)}</strong>
+                                    <strong>
+                                        {getLecturerName(selectedOffering)}
+                                    </strong>
                                 </div>
 
                                 <div>
                                     <span>Academic period</span>
                                     <strong>
                                         {selectedOffering.academicYear}
-                                        {" · "}Year {selectedOffering.year}
-                                        {" · "}Semester {selectedOffering.sem}
+                                        {" · Year "}
+                                        {selectedOffering.year}
+                                        {" · Semester "}
+                                        {selectedOffering.sem}
+                                    </strong>
+                                </div>
+                            </div>
+                        )}
+
+                        {editing && selectedOffering && (
+                            <div className="tt-offering-summary">
+                                <div>
+                                    <span>Unit</span>
+                                    <strong>
+                                        {getOfferingUnit(selectedOffering).unitName}
+                                    </strong>
+                                </div>
+
+                                <div>
+                                    <span>Lecturer</span>
+                                    <strong>
+                                        {getLecturerName(selectedOffering)}
                                     </strong>
                                 </div>
                             </div>
@@ -388,7 +718,9 @@ function TimetableModal({
 
                                 <select
                                     value={day}
-                                    onChange={(event) => setDay(event.target.value)}
+                                    onChange={(event) =>
+                                        setDay(event.target.value)
+                                    }
                                 >
                                     {DAYS.map((item) => (
                                         <option key={item} value={item}>
@@ -403,7 +735,9 @@ function TimetableModal({
 
                                 <select
                                     value={mode}
-                                    onChange={(event) => setMode(event.target.value)}
+                                    onChange={(event) =>
+                                        setMode(event.target.value)
+                                    }
                                 >
                                     <option value="physical">Physical</option>
                                     <option value="online">Online</option>
@@ -439,17 +773,38 @@ function TimetableModal({
 
                         <div className="tt-field">
                             <div className="tt-label-row">
-                                <label>Courses attending this session</label>
+                                <label>
+                                    {creationMode === "new"
+                                        ? "Eligible courses"
+                                        : "Courses attending this session"}
+                                </label>
+
                                 <small>{courseIDs.length} selected</small>
                             </div>
 
-                            {!selectedOffering ? (
+                            {creationMode === "new" && !unitID ? (
                                 <div className="tt-course-empty">
-                                    Select a unit offering first.
+                                    Select a unit to find the courses that offer it.
+                                </div>
+                            ) : coursesLoading ? (
+                                <div className="tt-course-empty">
+                                    <RefreshCw
+                                        size={14}
+                                        className="tt-spin"
+                                        style={{ marginRight: 7 }}
+                                    />
+                                    Finding eligible courses...
+                                </div>
+                            ) : coursesError ? (
+                                <div className="tt-form-error">
+                                    <AlertCircle size={16} />
+                                    <span>{coursesError}</span>
                                 </div>
                             ) : availableCourses.length === 0 ? (
                                 <div className="tt-course-empty">
-                                    No course associations were found for this offering.
+                                    {creationMode === "new"
+                                        ? "No courses have this unit in the selected study year and semester."
+                                        : "Select an offering with saved course associations."}
                                 </div>
                             ) : (
                                 <div className="tt-course-options">
@@ -480,7 +835,7 @@ function TimetableModal({
 
                             {editing && (
                                 <small>
-                                    Course associations are preserved while editing a session.
+                                    Course associations are preserved while editing.
                                 </small>
                             )}
                         </div>
@@ -514,18 +869,37 @@ function TimetableModal({
                                 className="tt-primary-button"
                                 disabled={
                                     saving ||
-                                    !offeringID ||
+                                    coursesLoading ||
                                     !courseIDs.length ||
-                                    startTime >= endTime
+                                    startTime >= endTime ||
+                                    (
+                                        creationMode === "new" &&
+                                        (
+                                            !unitID ||
+                                            !lecturerID ||
+                                            !academicYear.trim()
+                                        )
+                                    ) ||
+                                    (
+                                        creationMode === "existing" &&
+                                        !offeringID
+                                    )
                                 }
                             >
                                 {saving ? (
-                                    <RefreshCw className="tt-spin" size={16} />
+                                    <RefreshCw
+                                        className="tt-spin"
+                                        size={16}
+                                    />
                                 ) : (
                                     <CheckCircle2 size={16} />
                                 )}
 
-                                {editing ? "Save changes" : "Create session"}
+                                {editing
+                                    ? "Save changes"
+                                    : creationMode === "new"
+                                        ? "Create offering"
+                                        : "Add schedule"}
                             </button>
                         </div>
                     </div>
@@ -538,10 +912,15 @@ function TimetableModal({
 export default function Timetable() {
     const [sessions, setSessions] = useState([]);
     const [offerings, setOfferings] = useState([]);
+    const [units, setUnits] = useState([]);
+    const [lecturers, setLecturers] = useState([]);
+
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
+
     const [error, setError] = useState("");
     const [modalError, setModalError] = useState("");
+
     const [modalOpen, setModalOpen] = useState(false);
     const [selectedSession, setSelectedSession] = useState(null);
 
@@ -556,17 +935,51 @@ export default function Timetable() {
         setError("");
 
         try {
-            const [timetableResponse, offeringResponse] = await Promise.all([
+            const [
+                timetableResponse,
+                offeringResponse,
+                unitResponse,
+                lecturerResponse
+            ] = await Promise.all([
                 api.get("/timetable/admin"),
-                api.get("/lecturer/offerings")
+                api.get("/lecturer/offerings"),
+                api.get("/unit"),
+                api.get("/registration/people", {
+                    params: {
+                        role: "lecturer",
+                        limit: 200,
+                        offset: 0
+                    }
+                })
             ]);
 
-            setSessions(timetableResponse.data?.sessions || []);
-            setOfferings(offeringResponse.data?.offerings || []);
+            setSessions(
+                timetableResponse.data?.sessions || []
+            );
+
+            setOfferings(
+                offeringResponse.data?.offerings || []
+            );
+
+            setUnits(
+                extractRows(unitResponse, [
+                    "units",
+                    "data",
+                    "rows"
+                ])
+            );
+
+            setLecturers(
+                extractRows(lecturerResponse, [
+                    "data",
+                    "people",
+                    "users"
+                ])
+            );
         } catch (err) {
             setError(
                 err.response?.data?.message ||
-                "Unable to load the timetable. Please check your connection."
+                "Unable to load timetable information. Please check your connection and API routes."
             );
         } finally {
             setLoading(false);
@@ -577,10 +990,19 @@ export default function Timetable() {
         loadData();
     }, [loadData]);
 
-    const academicYears = useMemo(
-        () => [...new Set(sessions.map((item) => item.academicYear).filter(Boolean))],
-        [sessions]
-    );
+    const academicYears = useMemo(() => {
+        const values = new Set();
+
+        offerings.forEach((item) => {
+            if (item.academicYear) values.add(String(item.academicYear));
+        });
+
+        sessions.forEach((item) => {
+            if (item.academicYear) values.add(String(item.academicYear));
+        });
+
+        return [...values].sort().reverse();
+    }, [sessions, offerings]);
 
     const filteredSessions = useMemo(() => {
         const term = search.trim().toLowerCase();
@@ -626,26 +1048,31 @@ export default function Timetable() {
 
     const openCreate = (day, time) => {
         setModalError("");
+
         setSelectedSession({
             day,
             startTime: time,
             endTime: toTime(toMinutes(time) + 60),
             mode: "physical"
         });
+
         setModalOpen(true);
     };
 
     const openEdit = (session) => {
         setModalError("");
+
         setSelectedSession({
             ...session,
             courseIDs: session.courseIDs || []
         });
+
         setModalOpen(true);
     };
 
     const closeModal = () => {
         if (saving) return;
+
         setModalOpen(false);
         setSelectedSession(null);
         setModalError("");
@@ -654,18 +1081,13 @@ export default function Timetable() {
     const saveSession = async (form) => {
         setModalError("");
 
-        const offering = offerings.find(
-            (item) =>
-                String(item.unitOfferingID) === String(form.unitOfferingID)
-        );
-
-        if (!offering) {
-            setModalError("The selected unit offering could not be found.");
+        if (form.startTime >= form.endTime) {
+            setModalError("The end time must be later than the start time.");
             return;
         }
 
-        if (form.startTime >= form.endTime) {
-            setModalError("The end time must be later than the start time.");
+        if (!form.courseIDs.length) {
+            setModalError("Select at least one course for this session.");
             return;
         }
 
@@ -680,30 +1102,71 @@ export default function Timetable() {
         setSaving(true);
 
         try {
-            let schedules;
+            /*
+             * WORKFLOW 1:
+             * Create a new offering with its first schedule.
+             * The backend requires schedules during offering creation.
+             */
+            if (
+                !selectedSession?.scheduleID &&
+                form.creationMode === "new"
+            ) {
+                const payload = {
+                    unitID: form.unitID,
+                    lecturerID: form.lecturerID,
+                    academicYear: form.academicYear,
+                    year: Number(form.year),
+                    sem: Number(form.sem),
+                    schedules: [
+                        {
+                            courseIDs: form.courseIDs,
+                            timeSlots: [
+                                {
+                                    day: form.day,
+                                    startTime: form.startTime,
+                                    endTime: form.endTime,
+                                    mode: form.mode
+                                }
+                            ]
+                        }
+                    ]
+                };
 
-            if (selectedSession?.scheduleID) {
-                schedules = getSchedulePayload(
-                    offering,
-                    selectedSession.scheduleID,
-                    replacement
-                );
+                await api.post("/lecturer/offerUnit", payload);
             } else {
-                schedules = getSchedulePayload(
+                /*
+                 * WORKFLOW 2:
+                 * Add or edit a schedule in an existing offering.
+                 */
+                const offering = offerings.find(
+                    (item) =>
+                        String(item.unitOfferingID) ===
+                        String(form.unitOfferingID)
+                );
+
+                if (!offering) {
+                    throw new Error(
+                        "The selected unit offering could not be found."
+                    );
+                }
+
+                const schedules = getSchedulePayload(
                     offering,
-                    null,
+                    selectedSession?.scheduleID || null,
                     replacement
                 );
-            }
 
-            if (!schedules.length) {
-                throw new Error("At least one schedule is required.");
-            }
+                if (!schedules.length) {
+                    throw new Error(
+                        "At least one schedule is required."
+                    );
+                }
 
-            await api.put(
-                `/lecturer/${offering.unitOfferingID}`,
-                { schedules }
-            );
+                await api.put(
+                    `/lecturer/${offering.unitOfferingID}`,
+                    { schedules }
+                );
+            }
 
             setModalOpen(false);
             setSelectedSession(null);
@@ -737,7 +1200,7 @@ export default function Timetable() {
 
         if (currentSchedules.length <= 1) {
             setModalError(
-                "This is the last schedule in this offering. The backend requires at least one schedule per offering. Delete or replace the entire offering through its management workflow instead."
+                "This is the last schedule in this offering. The backend requires at least one schedule per offering."
             );
             return;
         }
@@ -845,7 +1308,9 @@ export default function Timetable() {
                     </span>
                     <div>
                         <strong>
-                            {new Set(filteredSessions.map((item) => item.unitID)).size}
+                            {new Set(
+                                filteredSessions.map((item) => item.unitID)
+                            ).size}
                         </strong>
                         <span>Units scheduled</span>
                     </div>
@@ -857,7 +1322,9 @@ export default function Timetable() {
                     </span>
                     <div>
                         <strong>
-                            {new Set(filteredSessions.map((item) => item.lecturerID)).size}
+                            {new Set(
+                                filteredSessions.map((item) => item.lecturerID)
+                            ).size}
                         </strong>
                         <span>Lecturers assigned</span>
                     </div>
@@ -877,7 +1344,9 @@ export default function Timetable() {
                         <Search size={16} />
                         <input
                             value={search}
-                            onChange={(event) => setSearch(event.target.value)}
+                            onChange={(event) =>
+                                setSearch(event.target.value)
+                            }
                             placeholder="Search unit or lecturer..."
                         />
                     </label>
@@ -889,28 +1358,41 @@ export default function Timetable() {
                         }
                     >
                         <option value="all">All academic years</option>
+
                         {academicYears.map((year) => (
-                            <option key={year} value={year}>{year}</option>
+                            <option key={year} value={year}>
+                                {year}
+                            </option>
                         ))}
                     </select>
 
                     <select
                         value={selectedYear}
-                        onChange={(event) => setSelectedYear(event.target.value)}
+                        onChange={(event) =>
+                            setSelectedYear(event.target.value)
+                        }
                     >
                         <option value="all">All study years</option>
+
                         {[1, 2, 3, 4, 5, 6].map((year) => (
-                            <option key={year} value={year}>Year {year}</option>
+                            <option key={year} value={year}>
+                                Year {year}
+                            </option>
                         ))}
                     </select>
 
                     <select
                         value={selectedSem}
-                        onChange={(event) => setSelectedSem(event.target.value)}
+                        onChange={(event) =>
+                            setSelectedSem(event.target.value)
+                        }
                     >
                         <option value="all">All semesters</option>
+
                         {[1, 2, 3].map((sem) => (
-                            <option key={sem} value={sem}>Semester {sem}</option>
+                            <option key={sem} value={sem}>
+                                Semester {sem}
+                            </option>
                         ))}
                     </select>
 
@@ -933,7 +1415,9 @@ export default function Timetable() {
                     <input
                         type="checkbox"
                         checked={showWeekend}
-                        onChange={(event) => setShowWeekend(event.target.checked)}
+                        onChange={(event) =>
+                            setShowWeekend(event.target.checked)
+                        }
                     />
                     Show weekend
                 </label>
@@ -950,7 +1434,10 @@ export default function Timetable() {
             <div className="tt-calendar-card">
                 {loading ? (
                     <div className="tt-loading">
-                        <RefreshCw className="tt-spin" size={24} />
+                        <RefreshCw
+                            className="tt-spin"
+                            size={24}
+                        />
                         <span>Loading timetable...</span>
                     </div>
                 ) : (
@@ -967,7 +1454,9 @@ export default function Timetable() {
                                         key={time}
                                         style={{ height: ROW_HEIGHT }}
                                     >
-                                        {minute % 60 === 0 ? formatTime(time) : ""}
+                                        {minute % 60 === 0
+                                            ? formatTime(time)
+                                            : ""}
                                     </div>
                                 );
                             })}
@@ -977,11 +1466,15 @@ export default function Timetable() {
                             <div
                                 className="tt-days-grid"
                                 style={{
-                                    gridTemplateColumns: `repeat(${visibleDays.length}, minmax(112px, 1fr))`
+                                    gridTemplateColumns:
+                                        `repeat(${visibleDays.length}, minmax(112px, 1fr))`
                                 }}
                             >
                                 {visibleDays.map((day) => (
-                                    <div className="tt-day-column" key={day}>
+                                    <div
+                                        className="tt-day-column"
+                                        key={day}
+                                    >
                                         <div className="tt-day-header">
                                             <span>{day.slice(0, 3)}</span>
                                             <small>{day}</small>
@@ -993,32 +1486,48 @@ export default function Timetable() {
                                                     key={`${day}-${time}`}
                                                     type="button"
                                                     className="tt-empty-cell"
-                                                    style={{ height: ROW_HEIGHT }}
-                                                    onClick={() => openCreate(day, time)}
-                                                    aria-label={`Add class on ${day} at ${time}`}
+                                                    style={{
+                                                        height: ROW_HEIGHT
+                                                    }}
+                                                    onClick={() =>
+                                                        openCreate(day, time)
+                                                    }
+                                                    aria-label={
+                                                        `Add class on ${day} at ${time}`
+                                                    }
                                                 >
                                                     <Plus size={12} />
                                                 </button>
                                             ))}
 
                                             {getDaySessions(day).map((session) => {
-                                                const position = getPosition(session);
-                                                const color = getSessionColor(session);
+                                                const position =
+                                                    getPosition(session);
+
+                                                const color =
+                                                    getSessionColor(session);
 
                                                 return (
                                                     <button
                                                         key={session.scheduleID}
                                                         type="button"
-                                                        className={`tt-session-card ${color}`}
+                                                        className={
+                                                            `tt-session-card ${color}`
+                                                        }
                                                         style={{
                                                             top: position.top,
                                                             height: position.height
                                                         }}
-                                                        onClick={() => openEdit(session)}
-                                                        title={`${session.unitName} · ${session.startTime}–${session.endTime}`}
+                                                        onClick={() =>
+                                                            openEdit(session)
+                                                        }
+                                                        title={
+                                                            `${session.unitName} · ${session.startTime}–${session.endTime}`
+                                                        }
                                                     >
                                                         <strong>
-                                                            {session.unitID || session.unitName}
+                                                            {session.unitID ||
+                                                                session.unitName}
                                                         </strong>
 
                                                         <span className="tt-session-name">
@@ -1047,21 +1556,23 @@ export default function Timetable() {
                     </div>
                 )}
 
-                {!loading && !error && filteredSessions.length === 0 && (
-                    <div className="tt-empty-state">
-                        <CalendarDays size={28} />
-                        <strong>No sessions found</strong>
-                        <span>
-                            Try changing your filters or add a new timetable session.
-                        </span>
-                    </div>
-                )}
+                {!loading &&
+                    !error &&
+                    filteredSessions.length === 0 && (
+                        <div className="tt-empty-state">
+                            <CalendarDays size={28} />
+                            <strong>No sessions found</strong>
+                            <span>
+                                Try changing your filters or add a new timetable session.
+                            </span>
+                        </div>
+                    )}
             </div>
 
             <div className="tt-bottom-note">
                 <Clock3 size={15} />
-                Time grid uses 30-minute intervals. Classes are displayed according
-                to their actual saved duration.
+                Time grid uses 30-minute intervals. Classes are displayed
+                according to their actual saved duration.
             </div>
 
             <TimetableModal
@@ -1070,7 +1581,8 @@ export default function Timetable() {
                 onSave={saveSession}
                 onDelete={deleteSession}
                 offerings={offerings}
-                sessions={sessions}
+                units={units}
+                lecturers={lecturers}
                 initial={selectedSession}
                 saving={saving}
                 error={modalError}

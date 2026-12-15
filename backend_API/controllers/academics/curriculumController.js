@@ -154,6 +154,111 @@ export const getCourseCurriculum = async (req, res) => {
     }
 };
 
+export const getCoursesForUnit = async (req, res) => {
+    try {
+        const unitID = String(req.query.unitID || "").trim();
+        const year = Number(req.query.year);
+        const sem = Number(req.query.sem);
+
+        if (!unitID) {
+            return res.status(400).json({
+                message: "Unit ID is required."
+            });
+        }
+
+        if (!Number.isInteger(year) || year < 1) {
+            return res.status(400).json({
+                message: "A valid study year is required."
+            });
+        }
+
+        if (![1, 2, 3].includes(sem)) {
+            return res.status(400).json({
+                message: "Semester must be 1, 2 or 3."
+            });
+        }
+
+        // Confirm that the selected unit exists.
+        const unit = await Unit.findByPk(unitID, {
+            attributes: ["unitID", "unitName"]
+        });
+
+        if (!unit) {
+            return res.status(404).json({
+                message: "The selected unit was not found."
+            });
+        }
+
+        // Find curriculum records matching all three conditions.
+        const curriculumEntries = await CourseUnit.findAll({
+            where: {
+                unitID,
+                year,
+                sem
+            },
+            attributes: ["courseID"],
+            raw: true
+        });
+
+        // Remove duplicate course IDs.
+        const courseIDs = [
+            ...new Set(
+                curriculumEntries.map((entry) => entry.courseID)
+            )
+        ];
+
+        if (!courseIDs.length) {
+            return res.status(200).json({
+                unit: {
+                    unitID: unit.unitID,
+                    unitName: unit.unitName
+                },
+                year,
+                sem,
+                count: 0,
+                courses: [],
+                message:
+                    "No courses have this unit in the selected study year and semester."
+            });
+        }
+
+        // Fetch the actual course records.
+        const courses = await Course.findAll({
+            where: {
+                courseID: {
+                    [Op.in]: courseIDs
+                }
+            },
+            attributes: [
+                "courseID",
+                "courseName"
+            ],
+            order: [
+                ["courseName", "ASC"]
+            ]
+        });
+
+        return res.status(200).json({
+            unit: {
+                unitID: unit.unitID,
+                unitName: unit.unitName
+            },
+            year,
+            sem,
+            count: courses.length,
+            courses
+        });
+
+    } catch (error) {
+        console.error("Get courses for unit error:", error);
+
+        return res.status(500).json({
+            message: "Failed to retrieve courses for the selected unit."
+        });
+    }
+};
+
+
 // GET ONE CURRICULUM ENTRY
 
 export const getCurriculumEntry = async (req, res) => {

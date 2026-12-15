@@ -6,7 +6,8 @@ import {
     getCourseCurriculum,
     getCurriculumEntry,
     updateCurriculumEntry,
-    deleteCurriculumEntry
+    deleteCurriculumEntry,
+    getCoursesForUnit
 } from "../../controllers/academics/curriculumController.js";
 
 import {
@@ -23,6 +24,13 @@ router.post(
     "/unitsRegistration",
     authorizeRoles("admin"),
     addCurriculum
+);
+
+// Admin: find courses offering a unit in a particular year and semester
+router.get(
+    "/courses-for-unit",
+    authorizeRoles("admin"),
+    getCoursesForUnit
 );
 
 // Student: own course curriculum
