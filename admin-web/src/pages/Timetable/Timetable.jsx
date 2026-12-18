@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useState
+} from "react";
+
 import {
     CalendarDays,
     Clock3,
@@ -14,44 +20,66 @@ import {
 } from "lucide-react";
 
 import api from "../../services/api";
+import BlendedTimetable from "./BlendedTimetable";
 import "./Timetable.css";
 
 const DAYS = [
-    "Monday", "Tuesday", "Wednesday", "Thursday",
-    "Friday", "Saturday", "Sunday"
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday"
 ];
 
-const START_HOUR = 7;
-const END_HOUR = 19;
-const SLOT_MINUTES = 30;
-const ROW_HEIGHT = 30;
-
-const COLORS = [
-    "mint", "blue", "purple", "orange",
-    "pink", "teal", "indigo"
-];
+const DEFAULT_CONFIG = {
+    workingDays: [
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday"
+    ],
+    openingTime: "07:00",
+    closingTime: "18:00",
+    gridInterval: 30,
+    breaks: [],
+    periodPresets: []
+};
 
 const toMinutes = (time) => {
     if (!time) return 0;
-    const [hours, minutes] = String(time).split(":").map(Number);
+
+    const [hours, minutes] = String(time)
+        .split(":")
+        .map(Number);
+
     return hours * 60 + minutes;
 };
 
-const toTime = (minutes) => {
-    const hours = Math.floor(minutes / 60);
-    const mins = minutes % 60;
+const toTime = (value) => {
+    const hours = Math.floor(value / 60);
+    const minutes = value % 60;
 
-    return `${String(hours).padStart(2, "0")}:${String(mins).padStart(2, "0")}`;
+    return `${String(hours).padStart(2, "0")}:${String(
+        minutes
+    ).padStart(2, "0")}`;
 };
 
 const formatTime = (time) => {
     if (!time) return "";
 
-    const [hours, minutes] = String(time).split(":").map(Number);
-    const suffix = hours >= 12 ? "PM" : "AM";
-    const displayHour = hours % 12 || 12;
+    const [hours, minutes] = String(time)
+        .split(":")
+        .map(Number);
 
-    return `${displayHour}:${String(minutes).padStart(2, "0")} ${suffix}`;
+    const suffix = hours >= 12 ? "PM" : "AM";
+
+    return `${hours % 12 || 12}:${String(minutes).padStart(
+        2,
+        "0"
+    )} ${suffix}`;
 };
 
 const extractRows = (response, keys = []) => {
@@ -60,10 +88,14 @@ const extractRows = (response, keys = []) => {
     if (Array.isArray(data)) return data;
 
     for (const key of keys) {
-        if (Array.isArray(data?.[key])) return data[key];
+        if (Array.isArray(data?.[key])) {
+            return data[key];
+        }
     }
 
-    if (Array.isArray(data?.data)) return data.data;
+    if (Array.isArray(data?.data)) {
+        return data.data;
+    }
 
     return [];
 };
@@ -90,8 +122,12 @@ const getOfferingCourses = (offering) => {
 };
 
 /*
- * The update endpoint replaces every schedule belonging to an offering.
- * Always reconstruct the complete schedule list before submitting an update.
+ * Important:
+ * The update endpoint replaces every schedule belonging
+ * to an offering.
+ *
+ * Therefore, reconstruct the complete schedule collection
+ * before submitting an edit or deletion.
  */
 const getSchedulePayload = (
     offering,
@@ -104,7 +140,8 @@ const getSchedulePayload = (
     (offering?.schedule_tbs || []).forEach((schedule) => {
         if (
             remove &&
-            String(schedule.scheduleID) === String(editedScheduleID)
+            String(schedule.scheduleID) ===
+                String(editedScheduleID)
         ) {
             return;
         }
@@ -134,7 +171,8 @@ const getSchedulePayload = (
 
         if (
             !remove &&
-            String(schedule.scheduleID) === String(editedScheduleID)
+            String(schedule.scheduleID) ===
+                String(editedScheduleID)
         ) {
             Object.assign(slot, replacement);
         }
@@ -185,21 +223,46 @@ const getLecturerName = (offering) => {
         : offering?.lecturerID || "Lecturer";
 };
 
-const getSessionColor = (session) => {
-    const value = String(session.unitID || session.unitName || "");
-    let hash = 0;
-
-    for (let i = 0; i < value.length; i++) {
-        hash = value.charCodeAt(i) + ((hash << 5) - hash);
-    }
-
-    return COLORS[Math.abs(hash) % COLORS.length];
-};
-
 const getDefaultAcademicYear = () => {
     const year = new Date().getFullYear();
+
     return `${year}/${year + 1}`;
 };
+
+const validateScheduleAgainstConfig = (form, config) => {
+    const start = toMinutes(form.startTime);
+    const end = toMinutes(form.endTime);
+
+    if (start >= end) {
+        return "The end time must be later than the start time.";
+    }
+
+    if (!(config.workingDays || []).includes(form.day)) {
+        return `${form.day} is not enabled as a teaching day.`;
+    }
+
+    if (
+        start < toMinutes(config.openingTime) ||
+        end > toMinutes(config.closingTime)
+    ) {
+        return `Sessions must fall between ${config.openingTime} and ${config.closingTime}.`;
+    }
+
+    const overlappingBreak = (config.breaks || []).find((item) =>
+        start < toMinutes(item.endTime) &&
+        end > toMinutes(item.startTime)
+    );
+
+    if (overlappingBreak) {
+        return `This session overlaps the ${overlappingBreak.label} break.`;
+    }
+
+    return null;
+};
+
+/* =========================================================
+   TIMETABLE MODAL
+========================================================= */
 
 function TimetableModal({
     open,
@@ -211,7 +274,8 @@ function TimetableModal({
     lecturers,
     initial,
     saving,
-    error
+    error,
+    config
 }) {
     const editing = Boolean(initial?.scheduleID);
 
@@ -220,7 +284,11 @@ function TimetableModal({
     const [offeringID, setOfferingID] = useState("");
     const [unitID, setUnitID] = useState("");
     const [lecturerID, setLecturerID] = useState("");
-    const [academicYear, setAcademicYear] = useState(getDefaultAcademicYear());
+
+    const [academicYear, setAcademicYear] = useState(
+        getDefaultAcademicYear()
+    );
+
     const [studyYear, setStudyYear] = useState("1");
     const [semester, setSemester] = useState("1");
 
@@ -231,23 +299,28 @@ function TimetableModal({
 
     const [courseIDs, setCourseIDs] = useState([]);
     const [eligibleCourses, setEligibleCourses] = useState([]);
+
     const [coursesLoading, setCoursesLoading] = useState(false);
     const [coursesError, setCoursesError] = useState("");
+
+    const workingDays = config?.workingDays?.length
+        ? config.workingDays
+        : DEFAULT_CONFIG.workingDays;
 
     const selectedOffering = offerings.find(
         (item) =>
             String(item.unitOfferingID) === String(offeringID)
     );
 
-    const existingOfferingCourses = getOfferingCourses(selectedOffering);
+    const existingOfferingCourses =
+        getOfferingCourses(selectedOffering);
 
-    /*
-     * Reset the modal whenever it is opened.
-     */
     useEffect(() => {
         if (!open) return;
 
         const isEditing = Boolean(initial?.scheduleID);
+
+        const firstDay = workingDays[0] || "Monday";
 
         setCreationMode(isEditing ? "existing" : "new");
 
@@ -259,13 +332,27 @@ function TimetableModal({
 
         setUnitID("");
         setLecturerID("");
+
         setAcademicYear(getDefaultAcademicYear());
+
         setStudyYear("1");
         setSemester("1");
 
-        setDay(initial?.day || "Monday");
-        setStartTime(initial?.startTime || "08:00");
-        setEndTime(initial?.endTime || "10:00");
+        setDay(initial?.day || firstDay);
+
+        setStartTime(
+            initial?.startTime ||
+            config?.openingTime ||
+            "08:00"
+        );
+
+        setEndTime(
+            initial?.endTime ||
+            toTime(
+                toMinutes(config?.openingTime || "08:00") + 60
+            )
+        );
+
         setMode(initial?.mode || "physical");
 
         setCourseIDs(
@@ -277,11 +364,9 @@ function TimetableModal({
     }, [open, initial]);
 
     /*
-     * For a new offering, retrieve only courses that have the
-     * selected unit in the selected study year and semester.
-     *
-     * Academic year is deliberately not sent to this endpoint:
-     * curriculum membership is based on unit, year and semester.
+     * New offering:
+     * Find eligible courses based on unit, study year
+     * and semester.
      */
     useEffect(() => {
         if (
@@ -318,9 +403,9 @@ function TimetableModal({
 
                 if (cancelled) return;
 
-                const courses = response.data?.courses || [];
-
-                setEligibleCourses(courses);
+                setEligibleCourses(
+                    response.data?.courses || []
+                );
             } catch (err) {
                 if (cancelled) return;
 
@@ -350,8 +435,8 @@ function TimetableModal({
     ]);
 
     /*
-     * When an existing offering is selected, make its existing
-     * course associations available for the additional session.
+     * Existing offering:
+     * Reuse its saved course associations.
      */
     useEffect(() => {
         if (
@@ -428,11 +513,16 @@ function TimetableModal({
         });
     };
 
+    const endTimeMinimum = config?.openingTime || "07:00";
+    const endTimeMaximum = config?.closingTime || "18:00";
+
     return (
         <div
             className="tt-modal-overlay"
             onMouseDown={(event) => {
-                if (event.target === event.currentTarget) onClose();
+                if (event.target === event.currentTarget) {
+                    onClose();
+                }
             }}
         >
             <section
@@ -663,12 +753,6 @@ function TimetableModal({
                                         );
                                     })}
                                 </select>
-
-                                {editing && (
-                                    <small>
-                                        The offering cannot be changed from this editor.
-                                    </small>
-                                )}
                             </div>
                         )}
 
@@ -721,8 +805,9 @@ function TimetableModal({
                                     onChange={(event) =>
                                         setDay(event.target.value)
                                     }
+                                    required
                                 >
-                                    {DAYS.map((item) => (
+                                    {workingDays.map((item) => (
                                         <option key={item} value={item}>
                                             {item}
                                         </option>
@@ -750,6 +835,8 @@ function TimetableModal({
                                 <input
                                     type="time"
                                     value={startTime}
+                                    min={config?.openingTime || "07:00"}
+                                    max={config?.closingTime || "18:00"}
                                     onChange={(event) =>
                                         setStartTime(event.target.value)
                                     }
@@ -763,6 +850,8 @@ function TimetableModal({
                                 <input
                                     type="time"
                                     value={endTime}
+                                    min={endTimeMinimum}
+                                    max={endTimeMaximum}
                                     onChange={(event) =>
                                         setEndTime(event.target.value)
                                     }
@@ -791,7 +880,6 @@ function TimetableModal({
                                     <RefreshCw
                                         size={14}
                                         className="tt-spin"
-                                        style={{ marginRight: 7 }}
                                     />
                                     Finding eligible courses...
                                 </div>
@@ -909,14 +997,20 @@ function TimetableModal({
     );
 }
 
+/* =========================================================
+   MAIN TIMETABLE PAGE
+========================================================= */
+
 export default function Timetable() {
     const [sessions, setSessions] = useState([]);
     const [offerings, setOfferings] = useState([]);
     const [units, setUnits] = useState([]);
     const [lecturers, setLecturers] = useState([]);
+    const [schools, setSchools] = useState([]);
 
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
+    const [schoolLoading, setSchoolLoading] = useState(false);
 
     const [error, setError] = useState("");
     const [modalError, setModalError] = useState("");
@@ -925,10 +1019,21 @@ export default function Timetable() {
     const [selectedSession, setSelectedSession] = useState(null);
 
     const [search, setSearch] = useState("");
+
+    const [selectedSchool, setSelectedSchool] = useState("all");
+    const [schoolCourseIDs, setSchoolCourseIDs] = useState(null);
+
     const [selectedYear, setSelectedYear] = useState("all");
     const [selectedSem, setSelectedSem] = useState("all");
     const [selectedAcademicYear, setSelectedAcademicYear] = useState("all");
-    const [showWeekend, setShowWeekend] = useState(false);
+
+    const [timetableConfig, setTimetableConfig] = useState({
+        ...DEFAULT_CONFIG
+    });
+
+    /* -----------------------------------------------------
+       LOAD TIMETABLE DATA
+    ----------------------------------------------------- */
 
     const loadData = useCallback(async () => {
         setLoading(true);
@@ -990,19 +1095,213 @@ export default function Timetable() {
         loadData();
     }, [loadData]);
 
+    /* -----------------------------------------------------
+       LOAD SCHOOLS
+    ----------------------------------------------------- */
+
+    useEffect(() => {
+        let cancelled = false;
+
+        const loadSchools = async () => {
+            try {
+                const response = await api.get("/school", {
+                    params: {
+                        limit: 200,
+                        offset: 0
+                    }
+                });
+
+                if (!cancelled) {
+                    setSchools(response.data?.data || []);
+                }
+            } catch (err) {
+                console.error("Unable to load schools:", err);
+            }
+        };
+
+        loadSchools();
+
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    /* -----------------------------------------------------
+       ACADEMIC YEARS
+    ----------------------------------------------------- */
+
     const academicYears = useMemo(() => {
         const values = new Set();
 
         offerings.forEach((item) => {
-            if (item.academicYear) values.add(String(item.academicYear));
+            if (item.academicYear) {
+                values.add(String(item.academicYear));
+            }
         });
 
         sessions.forEach((item) => {
-            if (item.academicYear) values.add(String(item.academicYear));
+            if (item.academicYear) {
+                values.add(String(item.academicYear));
+            }
         });
 
         return [...values].sort().reverse();
     }, [sessions, offerings]);
+
+    /* -----------------------------------------------------
+       LOAD TIMETABLE CONFIGURATION
+    ----------------------------------------------------- */
+
+    useEffect(() => {
+        let cancelled = false;
+
+        const loadTimetableConfig = async () => {
+            const academicYear =
+                selectedAcademicYear === "all"
+                    ? getDefaultAcademicYear()
+                    : selectedAcademicYear;
+
+            try {
+                const params = { academicYear };
+
+                if (selectedSchool !== "all") {
+                    params.schoolID = selectedSchool;
+                }
+
+                const response = await api.get(
+                    "/timetable/config",
+                    { params }
+                );
+
+                const saved = response.data?.data;
+
+                if (cancelled) return;
+
+                setTimetableConfig({
+                    workingDays: saved?.workingDays?.length
+                        ? saved.workingDays
+                        : DEFAULT_CONFIG.workingDays,
+
+                    openingTime:
+                        saved?.openingTime ||
+                        DEFAULT_CONFIG.openingTime,
+
+                    closingTime:
+                        saved?.closingTime ||
+                        DEFAULT_CONFIG.closingTime,
+
+                    gridInterval:
+                        Number(saved?.gridInterval) ||
+                        DEFAULT_CONFIG.gridInterval,
+
+                    breaks: saved?.breaks || [],
+
+                    periodPresets:
+                        saved?.periodPresets || []
+                });
+            } catch (err) {
+                console.error(
+                    "Unable to load timetable configuration:",
+                    err
+                );
+
+                if (!cancelled) {
+                    setTimetableConfig({
+                        ...DEFAULT_CONFIG
+                    });
+                }
+            }
+        };
+
+        loadTimetableConfig();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [selectedAcademicYear, selectedSchool]);
+
+    /* -----------------------------------------------------
+       LOAD COURSES BELONGING TO SELECTED SCHOOL
+    ----------------------------------------------------- */
+
+    useEffect(() => {
+        let cancelled = false;
+
+        const loadSchoolCourses = async () => {
+            if (selectedSchool === "all") {
+                setSchoolCourseIDs(null);
+                return;
+            }
+
+            setSchoolLoading(true);
+            setSchoolCourseIDs([]);
+
+            try {
+                const departmentResponse = await api.get(
+                    "/department",
+                    {
+                        params: {
+                            schoolID: selectedSchool,
+                            limit: 200,
+                            offset: 0
+                        }
+                    }
+                );
+
+                const departments =
+                    departmentResponse.data?.data || [];
+
+                const courseResponses = await Promise.all(
+                    departments.map((department) =>
+                        api.get("/course", {
+                            params: {
+                                departmentID: department.departmentID,
+                                limit: 200,
+                                offset: 0
+                            }
+                        })
+                    )
+                );
+
+                const courseIDs = [
+                    ...new Set(
+                        courseResponses.flatMap((response) =>
+                            (response.data?.data || []).map(
+                                (course) => String(course.courseID)
+                            )
+                        )
+                    )
+                ];
+
+                if (!cancelled) {
+                    setSchoolCourseIDs(courseIDs);
+                }
+            } catch (err) {
+                console.error(
+                    "Unable to load courses for selected school:",
+                    err
+                );
+
+                if (!cancelled) {
+                    setSchoolCourseIDs([]);
+                }
+            } finally {
+                if (!cancelled) {
+                    setSchoolLoading(false);
+                }
+            }
+        };
+
+        loadSchoolCourses();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [selectedSchool]);
+
+    /* -----------------------------------------------------
+       FILTER SESSIONS
+    ----------------------------------------------------- */
 
     const filteredSessions = useMemo(() => {
         const term = search.trim().toLowerCase();
@@ -1011,17 +1310,32 @@ export default function Timetable() {
             if (
                 selectedYear !== "all" &&
                 String(session.year) !== selectedYear
-            ) return false;
+            ) {
+                return false;
+            }
 
             if (
                 selectedSem !== "all" &&
                 String(session.sem) !== selectedSem
-            ) return false;
+            ) {
+                return false;
+            }
 
             if (
                 selectedAcademicYear !== "all" &&
                 String(session.academicYear) !== selectedAcademicYear
-            ) return false;
+            ) {
+                return false;
+            }
+
+            if (
+                schoolCourseIDs !== null &&
+                !(session.courseIDs || []).some((id) =>
+                    schoolCourseIDs.includes(String(id))
+                )
+            ) {
+                return false;
+            }
 
             if (term) {
                 const searchable = [
@@ -1029,9 +1343,13 @@ export default function Timetable() {
                     session.unitName,
                     session.lecturerName,
                     ...(session.courseNames || [])
-                ].join(" ").toLowerCase();
+                ]
+                    .join(" ")
+                    .toLowerCase();
 
-                if (!searchable.includes(term)) return false;
+                if (!searchable.includes(term)) {
+                    return false;
+                }
             }
 
             return true;
@@ -1041,18 +1359,35 @@ export default function Timetable() {
         selectedYear,
         selectedSem,
         selectedAcademicYear,
+        schoolCourseIDs,
         search
     ]);
 
-    const visibleDays = showWeekend ? DAYS : DAYS.slice(0, 5);
+    /* -----------------------------------------------------
+       MODAL ACTIONS
+    ----------------------------------------------------- */
 
     const openCreate = (day, time) => {
         setModalError("");
 
+        const allowedDays = timetableConfig.workingDays || [];
+
+        const selectedDay = allowedDays.includes(day)
+            ? day
+            : allowedDays[0] || "Monday";
+
+        const start = time || timetableConfig.openingTime;
+
+        const proposedEnd = toMinutes(start) + 60;
+
+        const closing = toMinutes(timetableConfig.closingTime);
+
+        const end = Math.min(proposedEnd, closing);
+
         setSelectedSession({
-            day,
-            startTime: time,
-            endTime: toTime(toMinutes(time) + 60),
+            day: selectedDay,
+            startTime: start,
+            endTime: toTime(end),
             mode: "physical"
         });
 
@@ -1064,7 +1399,7 @@ export default function Timetable() {
 
         setSelectedSession({
             ...session,
-            courseIDs: session.courseIDs || []
+            courseIDs: (session.courseIDs || []).map(String)
         });
 
         setModalOpen(true);
@@ -1078,16 +1413,25 @@ export default function Timetable() {
         setModalError("");
     };
 
+    /* -----------------------------------------------------
+       SAVE SESSION
+    ----------------------------------------------------- */
+
     const saveSession = async (form) => {
         setModalError("");
 
-        if (form.startTime >= form.endTime) {
-            setModalError("The end time must be later than the start time.");
+        const validationError =
+            validateScheduleAgainstConfig(form, timetableConfig);
+
+        if (validationError) {
+            setModalError(validationError);
             return;
         }
 
         if (!form.courseIDs.length) {
-            setModalError("Select at least one course for this session.");
+            setModalError(
+                "Select at least one course for this session."
+            );
             return;
         }
 
@@ -1105,7 +1449,6 @@ export default function Timetable() {
             /*
              * WORKFLOW 1:
              * Create a new offering with its first schedule.
-             * The backend requires schedules during offering creation.
              */
             if (
                 !selectedSession?.scheduleID &&
@@ -1117,9 +1460,11 @@ export default function Timetable() {
                     academicYear: form.academicYear,
                     year: Number(form.year),
                     sem: Number(form.sem),
+
                     schedules: [
                         {
                             courseIDs: form.courseIDs,
+
                             timeSlots: [
                                 {
                                     day: form.day,
@@ -1132,7 +1477,10 @@ export default function Timetable() {
                     ]
                 };
 
-                await api.post("/lecturer/offerUnit", payload);
+                await api.post(
+                    "/lecturer/offerUnit",
+                    payload
+                );
             } else {
                 /*
                  * WORKFLOW 2:
@@ -1170,6 +1518,7 @@ export default function Timetable() {
 
             setModalOpen(false);
             setSelectedSession(null);
+
             await loadData();
         } catch (err) {
             setModalError(
@@ -1182,6 +1531,10 @@ export default function Timetable() {
         }
     };
 
+    /* -----------------------------------------------------
+       DELETE SESSION
+    ----------------------------------------------------- */
+
     const deleteSession = async () => {
         if (!selectedSession?.scheduleID) return;
 
@@ -1192,7 +1545,9 @@ export default function Timetable() {
         );
 
         if (!offering) {
-            setModalError("The unit offering could not be found.");
+            setModalError(
+                "The unit offering could not be found."
+            );
             return;
         }
 
@@ -1229,6 +1584,7 @@ export default function Timetable() {
 
             setModalOpen(false);
             setSelectedSession(null);
+
             await loadData();
         } catch (err) {
             setModalError(
@@ -1240,31 +1596,21 @@ export default function Timetable() {
         }
     };
 
-    const getPosition = (session) => {
-        const start = toMinutes(session.startTime);
-        const end = toMinutes(session.endTime);
+    /* -----------------------------------------------------
+       SUMMARY INFORMATION
+    ----------------------------------------------------- */
 
-        return {
-            top: ((start - START_HOUR * 60) / SLOT_MINUTES) * ROW_HEIGHT,
-            height: Math.max(
-                ROW_HEIGHT,
-                ((end - start) / SLOT_MINUTES) * ROW_HEIGHT
-            )
-        };
-    };
+    const scheduledUnits = new Set(
+        filteredSessions.map((session) => session.unitID)
+    ).size;
 
-    const getDaySessions = (day) =>
-        filteredSessions.filter((session) => session.day === day);
+    const assignedLecturers = new Set(
+        filteredSessions.map((session) => session.lecturerID)
+    ).size;
 
-    const timeRows = [];
-
-    for (
-        let minute = START_HOUR * 60;
-        minute < END_HOUR * 60;
-        minute += SLOT_MINUTES
-    ) {
-        timeRows.push(toTime(minute));
-    }
+    /* -----------------------------------------------------
+       PAGE
+    ----------------------------------------------------- */
 
     return (
         <div className="timetable-page">
@@ -1278,13 +1624,21 @@ export default function Timetable() {
                     <h1>Timetable</h1>
 
                     <p>
-                        Manage weekly classes, lecturers and teaching sessions.
+                        Manage school-wide and course-specific teaching schedules.
                     </p>
                 </div>
 
                 <button
                     className="tt-add-button"
-                    onClick={() => openCreate("Monday", "08:00")}
+                    onClick={() => {
+                        const firstDay =
+                            timetableConfig.workingDays?.[0] || "Monday";
+
+                        openCreate(
+                            firstDay,
+                            timetableConfig.openingTime
+                        );
+                    }}
                 >
                     <Plus size={18} />
                     Add session
@@ -1296,6 +1650,7 @@ export default function Timetable() {
                     <span className="tt-summary-icon green">
                         <CalendarDays size={19} />
                     </span>
+
                     <div>
                         <strong>{filteredSessions.length}</strong>
                         <span>Scheduled sessions</span>
@@ -1306,12 +1661,9 @@ export default function Timetable() {
                     <span className="tt-summary-icon blue">
                         <BookOpen size={19} />
                     </span>
+
                     <div>
-                        <strong>
-                            {new Set(
-                                filteredSessions.map((item) => item.unitID)
-                            ).size}
-                        </strong>
+                        <strong>{scheduledUnits}</strong>
                         <span>Units scheduled</span>
                     </div>
                 </div>
@@ -1320,12 +1672,9 @@ export default function Timetable() {
                     <span className="tt-summary-icon purple">
                         <UserRound size={19} />
                     </span>
+
                     <div>
-                        <strong>
-                            {new Set(
-                                filteredSessions.map((item) => item.lecturerID)
-                            ).size}
-                        </strong>
+                        <strong>{assignedLecturers}</strong>
                         <span>Lecturers assigned</span>
                     </div>
                 </div>
@@ -1334,22 +1683,43 @@ export default function Timetable() {
             <div className="tt-toolbar">
                 <div className="tt-toolbar-title">
                     <div>
-                        <h2>Weekly schedule</h2>
-                        <p>Click an empty time cell to add a session.</p>
+                        <h2>Timetable overview</h2>
+                        <p>
+                            School-wide blended timetable and individual course schedules.
+                        </p>
                     </div>
                 </div>
 
                 <div className="tt-filters">
                     <label className="tt-search">
                         <Search size={16} />
+
                         <input
                             value={search}
                             onChange={(event) =>
                                 setSearch(event.target.value)
                             }
-                            placeholder="Search unit or lecturer..."
+                            placeholder="Search unit, course or lecturer..."
                         />
                     </label>
+
+                    <select
+                        value={selectedSchool}
+                        onChange={(event) =>
+                            setSelectedSchool(event.target.value)
+                        }
+                    >
+                        <option value="all">All schools</option>
+
+                        {schools.map((school) => (
+                            <option
+                                key={school.schoolID}
+                                value={school.schoolID}
+                            >
+                                {school.schoolName}
+                            </option>
+                        ))}
+                    </select>
 
                     <select
                         value={selectedAcademicYear}
@@ -1400,179 +1770,77 @@ export default function Timetable() {
                         className="tt-refresh-button"
                         onClick={loadData}
                         title="Refresh timetable"
+                        disabled={loading}
                     >
-                        <RefreshCw size={16} />
+                        <RefreshCw
+                            size={16}
+                            className={loading ? "tt-spin" : ""}
+                        />
                     </button>
                 </div>
             </div>
 
             <div className="tt-legend">
-                <span><i className="legend-dot mint" /> Unit session</span>
-                <span><i className="legend-dot blue" /> Online session</span>
-                <span><i className="legend-dot purple" /> Physical session</span>
+                <span>
+                    <i className="legend-dot mint" />
+                    Unit session
+                </span>
 
-                <label className="tt-weekend-toggle">
-                    <input
-                        type="checkbox"
-                        checked={showWeekend}
-                        onChange={(event) =>
-                            setShowWeekend(event.target.checked)
-                        }
-                    />
-                    Show weekend
-                </label>
+                <span>
+                    <i className="legend-dot blue" />
+                    Online session
+                </span>
+
+                <span>
+                    <i className="legend-dot purple" />
+                    Physical session
+                </span>
             </div>
 
             {error && (
                 <div className="tt-error-banner">
                     <AlertCircle size={17} />
+
                     <span>{error}</span>
-                    <button onClick={loadData}>Try again</button>
+
+                    <button onClick={loadData}>
+                        Try again
+                    </button>
                 </div>
             )}
 
             <div className="tt-calendar-card">
-                {loading ? (
+                {loading || schoolLoading ? (
                     <div className="tt-loading">
                         <RefreshCw
                             className="tt-spin"
                             size={24}
                         />
-                        <span>Loading timetable...</span>
+
+                        <span>
+                            Preparing blended timetable...
+                        </span>
                     </div>
                 ) : (
-                    <div className="tt-calendar-layout">
-                        <div className="tt-time-column">
-                            <div className="tt-time-header">TIME</div>
-
-                            {timeRows.map((time) => {
-                                const minute = toMinutes(time);
-
-                                return (
-                                    <div
-                                        className="tt-time-label"
-                                        key={time}
-                                        style={{ height: ROW_HEIGHT }}
-                                    >
-                                        {minute % 60 === 0
-                                            ? formatTime(time)
-                                            : ""}
-                                    </div>
-                                );
-                            })}
-                        </div>
-
-                        <div className="tt-days-scroll">
-                            <div
-                                className="tt-days-grid"
-                                style={{
-                                    gridTemplateColumns:
-                                        `repeat(${visibleDays.length}, minmax(112px, 1fr))`
-                                }}
-                            >
-                                {visibleDays.map((day) => (
-                                    <div
-                                        className="tt-day-column"
-                                        key={day}
-                                    >
-                                        <div className="tt-day-header">
-                                            <span>{day.slice(0, 3)}</span>
-                                            <small>{day}</small>
-                                        </div>
-
-                                        <div className="tt-day-track">
-                                            {timeRows.map((time) => (
-                                                <button
-                                                    key={`${day}-${time}`}
-                                                    type="button"
-                                                    className="tt-empty-cell"
-                                                    style={{
-                                                        height: ROW_HEIGHT
-                                                    }}
-                                                    onClick={() =>
-                                                        openCreate(day, time)
-                                                    }
-                                                    aria-label={
-                                                        `Add class on ${day} at ${time}`
-                                                    }
-                                                >
-                                                    <Plus size={12} />
-                                                </button>
-                                            ))}
-
-                                            {getDaySessions(day).map((session) => {
-                                                const position =
-                                                    getPosition(session);
-
-                                                const color =
-                                                    getSessionColor(session);
-
-                                                return (
-                                                    <button
-                                                        key={session.scheduleID}
-                                                        type="button"
-                                                        className={
-                                                            `tt-session-card ${color}`
-                                                        }
-                                                        style={{
-                                                            top: position.top,
-                                                            height: position.height
-                                                        }}
-                                                        onClick={() =>
-                                                            openEdit(session)
-                                                        }
-                                                        title={
-                                                            `${session.unitName} · ${session.startTime}–${session.endTime}`
-                                                        }
-                                                    >
-                                                        <strong>
-                                                            {session.unitID ||
-                                                                session.unitName}
-                                                        </strong>
-
-                                                        <span className="tt-session-name">
-                                                            {session.unitName}
-                                                        </span>
-
-                                                        <small>
-                                                            {formatTime(session.startTime)}
-                                                            {" – "}
-                                                            {formatTime(session.endTime)}
-                                                        </small>
-
-                                                        {position.height >= 72 && (
-                                                            <small className="tt-session-lecturer">
-                                                                {session.lecturerName}
-                                                            </small>
-                                                        )}
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-                    </div>
+                    <BlendedTimetable
+                        sessions={filteredSessions}
+                        config={timetableConfig}
+                        onCreate={openCreate}
+                        onEdit={openEdit}
+                    />
                 )}
-
-                {!loading &&
-                    !error &&
-                    filteredSessions.length === 0 && (
-                        <div className="tt-empty-state">
-                            <CalendarDays size={28} />
-                            <strong>No sessions found</strong>
-                            <span>
-                                Try changing your filters or add a new timetable session.
-                            </span>
-                        </div>
-                    )}
             </div>
 
-            <div className="tt-bottom-note">
+            <div className="tt-config-note">
                 <Clock3 size={15} />
-                Time grid uses 30-minute intervals. Classes are displayed
-                according to their actual saved duration.
+
+                <span>
+                    Teaching hours: {timetableConfig.openingTime}
+                    {" – "}
+                    {timetableConfig.closingTime}
+                    {" · "}
+                    {timetableConfig.gridInterval}-minute grid
+                </span>
             </div>
 
             <TimetableModal
@@ -1586,6 +1854,7 @@ export default function Timetable() {
                 initial={selectedSession}
                 saving={saving}
                 error={modalError}
+                config={timetableConfig}
             />
         </div>
     );
