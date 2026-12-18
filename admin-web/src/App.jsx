@@ -46,6 +46,10 @@ import CourseCurriculum from "./pages/CourseCurriculum/CourseCurriculum";
 import Timetable from "./pages/Timetable/Timetable";
 import PeopleRegistration from "./pages/PeopleRegistration/PeopleRegistration";
 import AcademicSettings from "./pages/Settings/Settings";
+
+import Clubs from "./pages/Clubs/Clubs";
+import Sports from "./pages/Sports/Sports";
+
 import {
     getAdminUser,
     isAdminLoggedIn,
@@ -242,6 +246,12 @@ function DashboardLayout() {
 
             case "Administrators":
                 return <PeopleRegistration role="admin" />;
+
+            case "Clubs":
+                return <Clubs />;
+
+            case "Sports":
+                return <Sports />;
 
             default:
                 return (
