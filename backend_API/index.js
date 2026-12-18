@@ -9,6 +9,7 @@ import { attachSocketIO } from "./middlewares/socket.js";
 import { startClassAcademicProgressScheduler } from "./middlewares/academicProgression.js";
 
 import "./modules/Acdemics/Relationship.js";
+import "./modules/Acdemics/timetableConfig.js";
 import "./modules/club&sport/relationships.js";
 import "./modules/chats/chatRelationships.js";
 import "./modules/e&a/indexR.js";
@@ -24,7 +25,7 @@ import schoolRoutes from "./Routers/academics/schoolRoutes.js";
 import facultyRoutes from "./Routers/academics/facultyRoutes.js";
 import departmentRoutes from "./Routers/academics/departmentRoutes.js";
 import unitRoutes from "./Routers/academics/unitRoutes.js";
-
+import timetableConfigRoutes from "./Routers/academics/timetableConfigRoutes.js";
 import adminRoutes from "./Routers/academics/adminRoutes.js";
 import unitEnrollmentRoutes from "./Routers/academics/unitEnrollmentRoutes.js";
 import unitOfferingRoutes from "./Routers/academics/unitOfferingRoutes.js";
@@ -321,6 +322,7 @@ app.use("/api/lecturer", unitOfferingRoutes);
 
 app.use("/api/unitContent", unitContentRoutes);
 app.use("/api/timetable", timetableRoutes);
+app.use("/api/timetable/config", timetableConfigRoutes);
 
 app.use("/api/clubSports", csRoutes);
 app.use("/api/comments", commentRoutes);
