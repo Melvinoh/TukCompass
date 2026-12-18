@@ -45,7 +45,7 @@ import Units from "./pages/Units/Units";
 import CourseCurriculum from "./pages/CourseCurriculum/CourseCurriculum";
 import Timetable from "./pages/Timetable/Timetable";
 import PeopleRegistration from "./pages/PeopleRegistration/PeopleRegistration";
-
+import AcademicSettings from "./pages/Settings/Settings";
 import {
     getAdminUser,
     isAdminLoggedIn,
@@ -227,6 +227,9 @@ function DashboardLayout() {
 
             case "Units":
                 return <Units />;
+
+            case "Settings":
+                return <AcademicSettings />;
 
             case "Timetables":
                 return <Timetable />;
