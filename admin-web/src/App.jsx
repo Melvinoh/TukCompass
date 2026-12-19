@@ -50,6 +50,9 @@ import AcademicSettings from "./pages/Settings/Settings";
 import Clubs from "./pages/Clubs/Clubs";
 import Sports from "./pages/Sports/Sports";
 
+import Events from "./pages/Events/Events";
+import Announcements from "./pages/Announcements/Announcements";
+
 import {
     getAdminUser,
     isAdminLoggedIn,
@@ -252,6 +255,12 @@ function DashboardLayout() {
 
             case "Sports":
                 return <Sports />;
+
+            case "Events":
+                return <Events />;
+            
+            case "Announcements":
+                return <Announcements />;
 
             default:
                 return (
