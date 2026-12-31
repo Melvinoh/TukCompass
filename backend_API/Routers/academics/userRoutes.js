@@ -31,7 +31,7 @@ router.patch("/users/:userID/status", updateUserStatus);
 router.delete("/users/:userID",deactivateUser);
 
 // Academic dropdown options.
-router.get("/options/schools",getSchoolOption);
+router.get("/options/schools",getSchoolOptions);
 router.get("/options/departments",getDepartmentOptions);
 router.get("/options/courses",getCourseOptions);
 router.get("/options/classes",getClassOptions);
