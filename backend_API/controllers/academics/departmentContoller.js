@@ -1,7 +1,7 @@
 import { Op } from "sequelize";
 import { Department } from "../../modules/Acdemics/department.js";
 import { Course } from "../../modules/Acdemics/course.js";
-import { Lecturer } from "../../modules/Acdemics/lecturers.js";
+
 
 export const addDepartment = async (req, res) => {
     const {
@@ -201,47 +201,46 @@ export const updateDepartment = async (req, res) => {
 };
 
 export const deleteDepartment = async (req, res) => {
-    try {
-        const department = await Department.findByPk(
-            req.params.departmentID
-        );
+  try {
+    const department = await Department.findByPk(
+      req.params.departmentID
+    );
 
-        if (!department) {
-            return res.status(404).json({
-                success: false,
-                message: "Department not found."
-            });
-        }
-
-        const courseCount = await Course.count({
-            where: { departmentID: department.departmentID }
-        });
-
-        const lecturerCount = await Lecturer.count({
-            where: { departmentID: department.departmentID }
-        });
-
-        if (courseCount > 0 || lecturerCount > 0) {
-            return res.status(409).json({
-                success: false,
-                message: "This department still has courses or lecturers. Reassign them before deleting it.",
-                linkedCourses: courseCount,
-                linkedLecturers: lecturerCount
-            });
-        }
-
-        await department.destroy();
-
-        return res.json({
-            success: true,
-            message: "Department deleted successfully."
-        });
-    } catch (error) {
-        console.error("Delete department error:", error);
-        return res.status(500).json({
-            success: false,
-            message: "Failed to delete department.",
-            error: error.message
-        });
+    if (!department) {
+      return res.status(404).json({
+        success: false,
+        message: "Department not found.",
+      });
     }
+
+    const courseCount = await Course.count({
+      where: {
+        departmentID: department.departmentID,
+      },
+    });
+
+    if (courseCount > 0) {
+      return res.status(409).json({
+        success: false,
+        message:
+          "This department still has courses. Reassign or remove its courses before deleting it.",
+        linkedCourses: courseCount,
+      });
+    }
+
+    await department.destroy();
+
+    return res.json({
+      success: true,
+      message: "Department deleted successfully.",
+    });
+  } catch (error) {
+    console.error("Delete department error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to delete department.",
+      error: error.message,
+    });
+  }
 };

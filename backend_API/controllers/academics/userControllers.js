@@ -138,7 +138,7 @@ const nextStudentID = async (course, enrolmentYear, transaction) => {
 
 // user creation 
 
-export const createUser = async (req, res) => {
+ export const createUser = async (req, res) => {
   let transaction;
 
   try {
@@ -149,7 +149,7 @@ export const createUser = async (req, res) => {
       password,
       role,
       userID,
-      departmentID,
+      schoolID,
       courseID,
       classID,
     } = req.body;
@@ -171,8 +171,10 @@ export const createUser = async (req, res) => {
       fail("First name and surname must not exceed 15 characters.");
     }
 
-    if (normalizedEmail.length > 30 ||
-        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    if (
+      normalizedEmail.length > 30 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)
+    ) {
       fail("Enter a valid email address of at most 30 characters.");
     }
 
@@ -190,22 +192,24 @@ export const createUser = async (req, res) => {
       fail("Select both a course and an existing class.");
     }
 
-    if (normalizedRole === "lecturer" && !departmentID) {
-      fail("Select a department for this lecturer.");
+    if (normalizedRole === "lecturer" && !clean(schoolID)) {
+      fail("Select the lecturer's primary school.");
     }
 
     transaction = await sequelize.transaction();
 
     let selectedCourse = null;
     let selectedClass = null;
-    let selectedDepartment = null;
+    let selectedSchool = null;
 
     if (normalizedRole === "student") {
       selectedCourse = await Course.findByPk(clean(courseID), {
         transaction,
       });
 
-      if (!selectedCourse) fail("The selected course does not exist.", 404);
+      if (!selectedCourse) {
+        fail("The selected course does not exist.", 404);
+      }
 
       selectedClass = await Class.findByPk(clean(classID), {
         transaction,
@@ -219,7 +223,10 @@ export const createUser = async (req, res) => {
         );
       }
 
-      if (String(selectedClass.courseID) !== String(selectedCourse.courseID)) {
+      if (
+        String(selectedClass.courseID) !==
+        String(selectedCourse.courseID)
+      ) {
         fail("The selected class does not belong to the selected course.");
       }
 
@@ -227,7 +234,6 @@ export const createUser = async (req, res) => {
         fail("The selected class has no valid enrolment year.");
       }
 
-      // The class record, not the browser, determines the enrolment year.
       normalizedUserID = await nextStudentID(
         selectedCourse,
         Number(selectedClass.enrolmentYear),
@@ -236,12 +242,12 @@ export const createUser = async (req, res) => {
     }
 
     if (normalizedRole === "lecturer") {
-      selectedDepartment = await Department.findByPk(clean(departmentID), {
+      selectedSchool = await School.findByPk(clean(schoolID), {
         transaction,
       });
 
-      if (!selectedDepartment) {
-        fail("The selected department does not exist.", 404);
+      if (!selectedSchool) {
+        fail("The selected school does not exist.", 404);
       }
     }
 
@@ -275,7 +281,7 @@ export const createUser = async (req, res) => {
       await Lecturer.create(
         {
           lecturerID: normalizedUserID,
-          departmentID: selectedDepartment.departmentID,
+          schoolID: selectedSchool.schoolID,
         },
         { transaction }
       );
@@ -309,22 +315,14 @@ export const createUser = async (req, res) => {
           : error.message || "Unable to create this account.",
     });
   }
-};
+};   
 
 // create bulk users controller
-
 export const createBulkUsers = async (req, res) => {
   let transaction;
 
   try {
-    const {
-      role,
-      password,
-      departmentID,
-      courseID,
-      classID,
-      items,
-    } = req.body;
+    const {role,password,schoolID,departmentID,courseID,classID,items} = req.body;
 
     const normalizedRole = clean(role).toLowerCase();
     const initialPassword = String(password ?? "");
@@ -368,7 +366,9 @@ export const createBulkUsers = async (req, res) => {
         email.length > 30 ||
         !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
       ) {
-        fail(`Record ${index + 1}: Enter a valid email address of at most 30 characters.`);
+        fail(
+          `Record ${index + 1}: Enter a valid email address of at most 30 characters.`
+        );
       }
 
       if (mobile.length > 15) {
@@ -408,15 +408,15 @@ export const createBulkUsers = async (req, res) => {
       fail("Select a course and an existing class before registering students.");
     }
 
-    if (normalizedRole === "lecturer" && !departmentID) {
-      fail("Select a department before registering lecturers.");
+    if (normalizedRole === "lecturer" && !clean(schoolID)) {
+      fail("Select the lecturers' primary school before registering lecturers.");
     }
 
     transaction = await sequelize.transaction();
 
     let selectedCourse = null;
     let selectedClass = null;
-    let selectedDepartment = null;
+    let selectedSchool = null;
 
     if (normalizedRole === "student") {
       selectedCourse = await Course.findByPk(clean(courseID), {
@@ -449,24 +449,24 @@ export const createBulkUsers = async (req, res) => {
         fail("The selected class has no valid enrolment year.");
       }
 
+      // Optional department validation for student course selection.
       if (departmentID) {
-        const courseDepartmentID = String(selectedCourse.departmentID);
-        const requestedDepartmentID = String(departmentID);
-
-        if (courseDepartmentID !== requestedDepartmentID) {
+        if (
+          String(selectedCourse.departmentID) !==
+          String(departmentID)
+        ) {
           fail("The selected course does not belong to the selected department.");
         }
       }
     }
 
     if (normalizedRole === "lecturer") {
-      selectedDepartment = await Department.findByPk(
-        clean(departmentID),
-        { transaction }
-      );
+      selectedSchool = await School.findByPk(clean(schoolID), {
+        transaction,
+      });
 
-      if (!selectedDepartment) {
-        fail("The selected department does not exist.");
+      if (!selectedSchool) {
+        fail("The selected school does not exist.");
       }
     }
 
@@ -513,7 +513,7 @@ export const createBulkUsers = async (req, res) => {
         await Lecturer.create(
           {
             lecturerID: userID,
-            departmentID: selectedDepartment.departmentID,
+            schoolID: selectedSchool.schoolID,
           },
           { transaction }
         );
@@ -557,6 +557,10 @@ export const createBulkUsers = async (req, res) => {
     });
   }
 };
+
+    
+      
+      
 
 // get all users 
 export const getUsers = async (req, res) => {
@@ -680,6 +684,29 @@ export const getUsers = async (req, res) => {
 
         where.userID = { [Op.in]: studentIDs };
       }
+    }
+
+    // Primary-school filtering for lecturers.
+    if (role === "lecturer" && schoolID) {
+      const school = await School.findByPk(schoolID);
+    
+      if (!school) {
+        return res.status(404).json({
+          success: false,
+          message: "The selected school was not found.",
+        });
+      }
+    
+      const lecturerRows = await Lecturer.findAll({
+        where: { schoolID },
+        attributes: ["lecturerID"],
+      });
+    
+      const lecturerIDs = lecturerRows.map(
+        (lecturer) => lecturer.lecturerID
+      );
+    
+      where.userID = { [Op.in]: lecturerIDs };
     }
 
     const result = await User.findAndCountAll({
