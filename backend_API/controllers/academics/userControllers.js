@@ -1,6 +1,5 @@
 import { Op, QueryTypes } from "sequelize";
 import bcrypt from "bcryptjs";
-
 import { sequelize } from "../../config/sequelizeDB.js";
 import { User } from "../../modules/Users.js";
 import { Student } from "../../modules/Acdemics/students.js";
@@ -39,7 +38,6 @@ const validateManualID = (value, role) => {
         : "Lecturer ID must use the format LXXX/00001."
     );
   }
-
   return id;
 };
 
@@ -138,11 +136,9 @@ const nextStudentID = async (course, enrolmentYear, transaction) => {
   return `${registrationPrefix}/${String(nextNumber).padStart(5, "0")}/${enrolmentYear}`;
 };
 
-/**
- * POST /api/registration/admin-create
- * Only authenticated administrators may create accounts.
- */
-export const createPerson = async (req, res) => {
+// user creation 
+
+export const createUser = async (req, res) => {
   let transaction;
 
   try {
@@ -315,32 +311,291 @@ export const createPerson = async (req, res) => {
   }
 };
 
-/**
- * GET /api/registration/people?role=student&search=...
- */
-export const getPeople = async (req, res) => {
+// create bulk users controller
+
+export const createBulkUsers = async (req, res) => {
+  let transaction;
+
   try {
-    const where = {};
+    const {
+      role,
+      password,
+      departmentID,
+      courseID,
+      classID,
+      items,
+    } = req.body;
 
-    if (req.query.role) {
-      const role = clean(req.query.role).toLowerCase();
+    const normalizedRole = clean(role).toLowerCase();
+    const initialPassword = String(password ?? "");
 
-      if (!["student", "lecturer", "admin"].includes(role)) {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid account type.",
-        });
+    if (!["student", "lecturer", "admin"].includes(normalizedRole)) {
+      fail("Select a valid account type.");
+    }
+
+    if (initialPassword.length < 8) {
+      fail("The shared initial password must contain at least 8 characters.");
+    }
+
+    if (!Array.isArray(items) || items.length === 0) {
+      fail("Add at least one person to the batch.");
+    }
+
+    if (items.length > 100) {
+      fail("A maximum of 100 accounts can be registered in one batch.");
+    }
+
+    const people = items.map((item, index) => {
+      if (!item || typeof item !== "object" || Array.isArray(item)) {
+        fail(`Record ${index + 1}: Invalid account details.`);
       }
 
-      where.role = role;
+      const fname = clean(item.fname);
+      const sname = clean(item.sname);
+      const email = clean(item.email).toLowerCase();
+      const mobile = clean(item.mobile);
+
+      if (!fname || !sname) {
+        fail(`Record ${index + 1}: First name and surname are required.`);
+      }
+
+      if (fname.length > 15 || sname.length > 15) {
+        fail(`Record ${index + 1}: Names must not exceed 15 characters.`);
+      }
+
+      if (
+        !email ||
+        email.length > 30 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+      ) {
+        fail(`Record ${index + 1}: Enter a valid email address of at most 30 characters.`);
+      }
+
+      if (mobile.length > 15) {
+        fail(`Record ${index + 1}: Mobile number must not exceed 15 characters.`);
+      }
+
+      let userID = null;
+
+      if (normalizedRole === "lecturer" || normalizedRole === "admin") {
+        userID = validateManualID(item.userID, normalizedRole);
+      }
+
+      return {
+        fname,
+        sname,
+        email,
+        mobile: mobile || null,
+        userID,
+      };
+    });
+
+    const emails = people.map((person) => person.email);
+
+    if (new Set(emails).size !== emails.length) {
+      fail("The batch contains duplicate email addresses.");
     }
 
-    if (req.query.status) {
-      where.status = clean(req.query.status).toLowerCase();
+    const manualIDs = people
+      .map((person) => person.userID)
+      .filter(Boolean);
+
+    if (new Set(manualIDs).size !== manualIDs.length) {
+      fail("The batch contains duplicate lecturer or administrator IDs.");
     }
 
-    if (req.query.search?.trim()) {
-      const search = `%${req.query.search.trim()}%`;
+    if (normalizedRole === "student" && (!courseID || !classID)) {
+      fail("Select a course and an existing class before registering students.");
+    }
+
+    if (normalizedRole === "lecturer" && !departmentID) {
+      fail("Select a department before registering lecturers.");
+    }
+
+    transaction = await sequelize.transaction();
+
+    let selectedCourse = null;
+    let selectedClass = null;
+    let selectedDepartment = null;
+
+    if (normalizedRole === "student") {
+      selectedCourse = await Course.findByPk(clean(courseID), {
+        transaction,
+      });
+
+      if (!selectedCourse) {
+        fail("The selected course does not exist.");
+      }
+
+      selectedClass = await Class.findByPk(clean(classID), {
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+
+      if (!selectedClass) {
+        fail(
+          "The selected class does not exist. Create a class in Academic Management first."
+        );
+      }
+
+      if (
+        String(selectedClass.courseID) !==
+        String(selectedCourse.courseID)
+      ) {
+        fail("The selected class does not belong to the selected course.");
+      }
+
+      if (!selectedClass.enrolmentYear) {
+        fail("The selected class has no valid enrolment year.");
+      }
+
+      if (departmentID) {
+        const courseDepartmentID = String(selectedCourse.departmentID);
+        const requestedDepartmentID = String(departmentID);
+
+        if (courseDepartmentID !== requestedDepartmentID) {
+          fail("The selected course does not belong to the selected department.");
+        }
+      }
+    }
+
+    if (normalizedRole === "lecturer") {
+      selectedDepartment = await Department.findByPk(
+        clean(departmentID),
+        { transaction }
+      );
+
+      if (!selectedDepartment) {
+        fail("The selected department does not exist.");
+      }
+    }
+
+    const hashedPassword = await bcrypt.hash(initialPassword, 12);
+    const createdAccounts = [];
+
+    for (const person of people) {
+      let userID = person.userID;
+
+      if (normalizedRole === "student") {
+        userID = await nextStudentID(
+          selectedCourse,
+          Number(selectedClass.enrolmentYear),
+          transaction
+        );
+      }
+
+      const user = await User.create(
+        {
+          userID,
+          fname: person.fname,
+          sname: person.sname,
+          email: person.email,
+          password: hashedPassword,
+          role: normalizedRole,
+          status: "active",
+          mobile: person.mobile,
+        },
+        { transaction }
+      );
+
+      if (normalizedRole === "student") {
+        await Student.create(
+          {
+            studentID: userID,
+            courseID: selectedCourse.courseID,
+            classID: selectedClass.classID,
+          },
+          { transaction }
+        );
+      }
+
+      if (normalizedRole === "lecturer") {
+        await Lecturer.create(
+          {
+            lecturerID: userID,
+            departmentID: selectedDepartment.departmentID,
+          },
+          { transaction }
+        );
+      }
+
+      createdAccounts.push({
+        ...safeUser(user),
+        ...(normalizedRole === "student"
+          ? { registrationNumber: userID }
+          : {}),
+      });
+    }
+
+    await transaction.commit();
+    transaction = null;
+
+    return res.status(201).json({
+      success: true,
+      message: `${createdAccounts.length} ${normalizedRole} accounts registered successfully.`,
+      role: normalizedRole,
+      createdCount: createdAccounts.length,
+      data: createdAccounts,
+    });
+  } catch (error) {
+    if (transaction) {
+      await transaction.rollback();
+    }
+
+    console.error("Bulk people registration error:", error);
+
+    const status =
+      error.status ||
+      (error.name === "SequelizeUniqueConstraintError" ? 409 : 500);
+
+    return res.status(status).json({
+      success: false,
+      message:
+        error.name === "SequelizeUniqueConstraintError"
+          ? "A user ID or email address already exists. The entire batch was cancelled."
+          : error.message || "Bulk registration failed. No accounts were saved.",
+    });
+  }
+};
+
+// get all users 
+export const getUsers = async (req, res) => {
+  try {
+    const role = clean(req.query.role).toLowerCase();
+    const searchText = clean(req.query.search);
+    const status = clean(req.query.status).toLowerCase();
+    const schoolID = clean(req.query.schoolID);
+    const courseID = clean(req.query.courseID);
+
+    if (role && !["student", "lecturer", "admin"].includes(role)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid account type.",
+      });
+    }
+
+    if (status && !["active", "inactive"].includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid account status.",
+      });
+    }
+
+    const limit = Math.min(
+      Math.max(Number(req.query.limit) || 20, 1),
+      100
+    );
+
+    const page = Math.max(Number(req.query.page) || 1, 1);
+    const offset = (page - 1) * limit;
+
+    const where = {};
+
+    if (role) where.role = role;
+    if (status) where.status = status;
+
+    if (searchText) {
+      const search = `%${searchText}%`;
 
       where[Op.or] = [
         { userID: { [Op.like]: search } },
@@ -350,8 +605,82 @@ export const getPeople = async (req, res) => {
       ];
     }
 
-    const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 200);
-    const offset = Math.max(Number(req.query.offset) || 0, 0);
+    // School and course filters apply only to student accounts.
+    if (role === "student" && (schoolID || courseID)) {
+      let allowedCourseIDs = null;
+
+      if (schoolID) {
+        const school = await School.findByPk(schoolID);
+
+        if (!school) {
+          return res.status(404).json({
+            success: false,
+            message: "The selected school was not found.",
+          });
+        }
+
+        const departments = await Department.findAll({
+          where: { schoolID },
+          attributes: ["departmentID"],
+        });
+
+        const departmentIDs = departments.map(
+          (department) => department.departmentID
+        );
+
+        if (departmentIDs.length === 0) {
+          allowedCourseIDs = [];
+        } else {
+          const schoolCourses = await Course.findAll({
+            where: {
+              departmentID: { [Op.in]: departmentIDs },
+            },
+            attributes: ["courseID"],
+          });
+
+          allowedCourseIDs = schoolCourses.map(
+            (course) => course.courseID
+          );
+        }
+      }
+
+      if (courseID) {
+        if (
+          allowedCourseIDs !== null &&
+          !allowedCourseIDs.includes(courseID)
+        ) {
+          return res.json({
+            success: true,
+            data: [],
+            pagination: {
+              page,
+              limit,
+              total: 0,
+              totalPages: 0,
+            },
+          });
+        }
+
+        allowedCourseIDs = [courseID];
+      }
+
+      if (!allowedCourseIDs || allowedCourseIDs.length === 0) {
+        where.userID = { [Op.in]: [] };
+      } else {
+        const studentRows = await Student.findAll({
+          where: {
+            courseID: { [Op.in]: allowedCourseIDs },
+          },
+          attributes: ["studentID"],
+        });
+
+        const studentIDs = studentRows.map(
+          (student) => student.studentID
+        );
+
+        where.userID = { [Op.in]: studentIDs };
+      }
+    }
 
     const result = await User.findAndCountAll({
       where,
@@ -367,16 +696,22 @@ export const getPeople = async (req, res) => {
       ],
       limit,
       offset,
-      order: [["fname", "ASC"], ["sname", "ASC"]],
+      order: [
+        ["fname", "ASC"],
+        ["sname", "ASC"],
+      ],
     });
+
+    const total = Number(result.count) || 0;
 
     return res.status(200).json({
       success: true,
       data: result.rows,
       pagination: {
-        total: result.count,
+        page,
         limit,
-        offset,
+        total,
+        totalPages: Math.ceil(total / limit),
       },
     });
   } catch (error) {
@@ -389,10 +724,9 @@ export const getPeople = async (req, res) => {
   }
 };
 
-/**
- * GET /api/registration/people/:userID
- */
-export const getPerson = async (req, res) => {
+//GET /api/registration/user/:userID
+
+export const getUser= async (req, res) => {
   try {
     const user = await User.findByPk(req.params.userID, {
       attributes: [
@@ -425,11 +759,9 @@ export const getPerson = async (req, res) => {
   }
 };
 
-/**
- * PUT /api/registration/people/:userID
- * Account role and generated student ID cannot be changed here.
- */
-export const updatePerson = async (req, res) => {
+// update user controller 
+
+export const updateUser= async (req, res) => {
   try {
     const user = await User.findByPk(req.params.userID);
 
@@ -502,10 +834,9 @@ export const updatePerson = async (req, res) => {
   }
 };
 
-/**
- * PATCH /api/registration/people/:userID/status
- */
-export const updatePersonStatus = async (req, res) => {
+// update user status controller
+
+export const updateUserStatus = async (req, res) => {
   try {
     const status = clean(req.body.status).toLowerCase();
 
@@ -550,11 +881,9 @@ export const updatePersonStatus = async (req, res) => {
   }
 };
 
-/**
- * DELETE /api/registration/people/:userID
- * Soft-delete: preserve the user and all academic records.
- */
-export const deactivatePerson = async (req, res) => {
+// deactivate user controller 
+
+export const deactivateUser = async (req, res) => {
   try {
     const user = await User.findByPk(req.params.userID);
 
@@ -589,9 +918,9 @@ export const deactivatePerson = async (req, res) => {
   }
 };
 
-/**
- * GET /api/registration/options/departments
- */
+
+//  GET /api/registration/options/departments
+ 
 export const getDepartmentOptions = async (req, res) => {
   try {
     const rows = await Department.findAll({
@@ -610,9 +939,8 @@ export const getDepartmentOptions = async (req, res) => {
   }
 };
 
-/**
- * GET /api/registration/options/courses?departmentID=...
- */
+ // GET /api/registration/options/courses?departmentID=...
+ 
 export const getCourseOptions = async (req, res) => {
   try {
     const where = {};
@@ -638,10 +966,8 @@ export const getCourseOptions = async (req, res) => {
   }
 };
 
-/**
- * GET /api/registration/options/classes?courseID=...
- * Classes are never created by this endpoint.
- */
+// get classes options 
+ 
 export const getClassOptions = async (req, res) => {
   try {
     const courseID = clean(req.query.courseID);
@@ -677,3 +1003,29 @@ export const getClassOptions = async (req, res) => {
     });
   }
 };
+
+
+
+// get school options 
+
+export const getSchoolOptions = async (req, res) => {
+  try {
+    const schools = await School.findAll({
+      attributes: ["schoolID", "schoolName"],
+      order: [["schoolName", "ASC"]],
+    });
+
+    return res.json({
+      success: true,
+      data: schools,
+    });
+  } catch (error) {
+    console.error("School options error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to load schools.",
+    });
+  }
+};
+

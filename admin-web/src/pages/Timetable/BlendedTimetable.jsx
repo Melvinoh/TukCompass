@@ -29,7 +29,7 @@ const displayTime = (value) => {
 };
 
 const colorFor = (value) => {
-    const colors = ["mint", "blue", "orange", "purple", "teal", "pink", "indigo"];
+    const colors = ["mint", "blue", "yellow", "purple", "teal", "pink", "indigo"];
     let hash = 0;
 
     for (const char of String(value || "")) {

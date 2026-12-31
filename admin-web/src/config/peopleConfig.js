@@ -1,5 +1,5 @@
 export const peopleConfig = {
-  endpoint: "/registration/people",
+  endpoint: "/registration/users",
   createEndpoint: "/registration/admin-create",
   bulkEndpoint: "/registration/admin-create/bulk",
   pageSize: 20,

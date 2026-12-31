@@ -61,7 +61,7 @@ export const schoolConfig = {
 
     filters: {
         type: "faculty-chips",
-        lookupKey: "faculties",
+        facultyLookupKey: "faculties",
         param: "facultyID"
     },
 

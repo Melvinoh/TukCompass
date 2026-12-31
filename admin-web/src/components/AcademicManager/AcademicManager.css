@@ -148,7 +148,7 @@
   min-width: 0;
   overflow-x: auto;
   padding: 2px 1px 5px;
-  scrollbar-width: 1px;
+  scrollbar-width: none;
 }
 
 .academic-filter-chip {
@@ -268,16 +268,16 @@
   color: var(--academic-muted);
 }
 
-/*.academic-search:focus-within {
+.academic-search:focus-within {
   border-color: var(--academic-green);
   box-shadow: 0 0 0 2px rgba(40, 103, 68, 0.07);
-}*/
+}
 
 .academic-search input {
   flex: 1;
   min-width: 0;
   border: 0;
-  outline: 0;
+  outline: none;
   background: transparent;
   color: var(--academic-forest);
   font: inherit;
