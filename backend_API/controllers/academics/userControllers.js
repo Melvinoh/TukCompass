@@ -967,30 +967,46 @@ export const getDepartmentOptions = async (req, res) => {
 };
 
  // GET /api/registration/options/courses?departmentID=...
- 
+
 export const getCourseOptions = async (req, res) => {
-  try {
-    const where = {};
+    try {
+        const where = {};
 
-    if (req.query.departmentID) {
-      where.departmentID = clean(req.query.departmentID);
+        const schoolID = clean(req.query.schoolID);
+        const departmentID = clean(req.query.departmentID);
+
+        if (schoolID) {
+            where.schoolID = schoolID;
+        }
+
+        if (departmentID) {
+            where.departmentID = departmentID;
+        }
+
+        const rows = await Course.findAll({
+            where,
+            attributes: [
+                "courseID",
+                "courseName",
+                "schoolID",
+                "departmentID",
+                "registrationCode"
+            ],
+            order: [["courseName", "ASC"]]
+        });
+
+        return res.status(200).json({
+            success: true,
+            data: rows
+        });
+    } catch (error) {
+        console.error("Course options error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to load courses."
+        });
     }
-
-    const rows = await Course.findAll({
-      where,
-      attributes: ["courseID", "courseName", "departmentID"],
-      order: [["courseName", "ASC"]],
-    });
-
-    return res.json({ success: true, data: rows });
-  } catch (error) {
-    console.error("Course options error:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: "Unable to load courses.",
-    });
-  }
 };
 
 // get classes options 

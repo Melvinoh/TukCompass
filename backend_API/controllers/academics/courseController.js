@@ -1,6 +1,9 @@
 import { Op } from "sequelize";
+
 import { sequelize } from "../../config/sequelizeDB.js";
 import { Course } from "../../modules/Acdemics/course.js";
+import { School } from "../../modules/Acdemics/schools.js";
+import { Faculty } from "../../modules/Acdemics/Faculty.js";
 import { Department } from "../../modules/Acdemics/department.js";
 import { Class } from "../../modules/Acdemics/class.js";
 import { CourseUnit } from "../../modules/Acdemics/courseUnit.js";
@@ -27,35 +30,68 @@ const sendError = (res, error, action) => {
     if (error.name === "SequelizeForeignKeyConstraintError") {
         return res.status(409).json({
             success: false,
-            message: "The selected department is invalid or the course is still linked to other records."
+            message: "The selected school or department is invalid, or the course is still linked to other records."
         });
     }
 
-    return res.status(500).json({
+    return res.status(error.statusCode || 500).json({
         success: false,
-        message: `${action} failed.`,
-        error: error.message
+        message: error.message || `${action} failed.`
     });
+};
+
+// Validate that the selected department belongs to the selected school.
+const validateCourseHierarchy = async (
+    schoolID,
+    departmentID,
+    transaction
+) => {
+    const [school, department] = await Promise.all([
+        School.findByPk(schoolID, { transaction }),
+        Department.findByPk(departmentID, { transaction })
+    ]);
+
+    if (!school) {
+        const error = new Error("The selected school does not exist.");
+        error.statusCode = 400;
+        throw error;
+    }
+
+    if (!department) {
+        const error = new Error("The selected department does not exist.");
+        error.statusCode = 400;
+        throw error;
+    }
+
+    if (String(department.schoolID) !== String(school.schoolID)) {
+        const error = new Error(
+            "The selected department does not belong to the selected school."
+        );
+        error.statusCode = 400;
+        throw error;
+    }
+
+    return { school, department };
 };
 
 // CREATE ONE COURSE
 export const addCourse = async (req, res) => {
     const courseID = normalizeID(req.body.courseID);
     const courseName = clean(req.body.courseName);
+    const schoolID = normalizeID(req.body.schoolID);
     const departmentID = normalizeID(req.body.departmentID);
-    const registrationCode = normalizeCode(
-        req.body.registrationCode
-    );
+    const registrationCode = normalizeCode(req.body.registrationCode);
 
     if (
         !courseID ||
         !courseName ||
+        !schoolID ||
         !departmentID ||
         !registrationCode
     ) {
         return res.status(400).json({
             success: false,
-            message: "Course ID, course name, department and registration code are required."
+            message: "Course ID, course name, school, department and registration code are required."
         });
     }
 
@@ -67,20 +103,20 @@ export const addCourse = async (req, res) => {
     }
 
     try {
-        const department = await Department.findByPk(departmentID);
+        const course = await sequelize.transaction(async (transaction) => {
+            await validateCourseHierarchy(
+                schoolID,
+                departmentID,
+                transaction
+            );
 
-        if (!department) {
-            return res.status(400).json({
-                success: false,
-                message: "The selected department does not exist."
-            });
-        }
-
-        const course = await Course.create({
-            courseID,
-            courseName,
-            departmentID,
-            registrationCode
+            return Course.create({
+                courseID,
+                courseName,
+                schoolID,
+                departmentID,
+                registrationCode
+            }, { transaction });
         });
 
         return res.status(201).json({
@@ -125,18 +161,20 @@ export const bulkCreateCourses = async (req, res) => {
 
         const courseID = normalizeID(item.courseID);
         const courseName = clean(item.courseName);
+        const schoolID = normalizeID(item.schoolID);
         const departmentID = normalizeID(item.departmentID);
         const registrationCode = normalizeCode(item.registrationCode);
 
         if (
             !courseID ||
             !courseName ||
+            !schoolID ||
             !departmentID ||
             !registrationCode
         ) {
             return res.status(400).json({
                 success: false,
-                message: `Record ${index + 1}: course ID, course name, department and registration code are required.`
+                message: `Record ${index + 1}: course ID, name, school, department and registration code are required.`
             });
         }
 
@@ -150,6 +188,7 @@ export const bulkCreateCourses = async (req, res) => {
         rows.push({
             courseID,
             courseName,
+            schoolID,
             departmentID,
             registrationCode
         });
@@ -157,34 +196,24 @@ export const bulkCreateCourses = async (req, res) => {
 
     try {
         const created = await sequelize.transaction(async (transaction) => {
-            const departmentIDs = [
-                ...new Set(rows.map((row) => row.departmentID))
+            const pairs = [
+                ...new Map(
+                    rows.map((row) => [
+                        `${row.schoolID}::${row.departmentID}`,
+                        {
+                            schoolID: row.schoolID,
+                            departmentID: row.departmentID
+                        }
+                    ])
+                ).values()
             ];
 
-            const departments = await Department.findAll({
-                where: {
-                    departmentID: {
-                        [Op.in]: departmentIDs
-                    }
-                },
-                attributes: ["departmentID"],
-                transaction
-            });
-
-            const validDepartmentIDs = new Set(
-                departments.map((department) => department.departmentID)
-            );
-
-            const invalidDepartment = rows.find(
-                (row) => !validDepartmentIDs.has(row.departmentID)
-            );
-
-            if (invalidDepartment) {
-                const error = new Error(
-                    `Department ${invalidDepartment.departmentID} does not exist.`
+            for (const pair of pairs) {
+                await validateCourseHierarchy(
+                    pair.schoolID,
+                    pair.departmentID,
+                    transaction
                 );
-                error.statusCode = 400;
-                throw error;
             }
 
             return Course.bulkCreate(rows, {
@@ -199,13 +228,6 @@ export const bulkCreateCourses = async (req, res) => {
             data: created
         });
     } catch (error) {
-        if (error.statusCode === 400) {
-            return res.status(400).json({
-                success: false,
-                message: error.message
-            });
-        }
-
         return sendError(res, error, "Bulk course creation");
     }
 };
@@ -228,8 +250,29 @@ export const getCourses = async (req, res) => {
 
         const where = {};
 
-        if (req.query.departmentID) {
-            where.departmentID = normalizeID(req.query.departmentID);
+        const schoolID = normalizeID(req.query.schoolID);
+        const departmentID = normalizeID(req.query.departmentID);
+        const facultyID = normalizeID(req.query.facultyID);
+
+        if (schoolID) {
+            where.schoolID = schoolID;
+        }
+
+        if (departmentID) {
+            where.departmentID = departmentID;
+        }
+
+        if (facultyID) {
+            const schools = await School.findAll({
+                where: { facultyID },
+                attributes: ["schoolID"]
+            });
+
+            const schoolIDs = schools.map((school) => school.schoolID);
+
+            where.schoolID = {
+                [Op.in]: schoolIDs
+            };
         }
 
         const search = clean(req.query.search);
@@ -297,16 +340,16 @@ export const getCourse = async (req, res) => {
 
 // UPDATE COURSE
 export const updateCourse = async (req, res) => {
-    const {
-        courseName,
-        departmentID,
-        registrationCode
-    } = req.body;
+    const { courseName, registrationCode } = req.body;
+
+    const hasSchool = req.body.schoolID !== undefined;
+    const hasDepartment = req.body.departmentID !== undefined;
 
     if (
         courseName === undefined &&
-        departmentID === undefined &&
-        registrationCode === undefined
+        registrationCode === undefined &&
+        !hasSchool &&
+        !hasDepartment
     ) {
         return res.status(400).json({
             success: false,
@@ -324,27 +367,18 @@ export const updateCourse = async (req, res) => {
         });
     }
 
+    const normalizedCode = registrationCode !== undefined
+        ? normalizeCode(registrationCode)
+        : undefined;
+
     if (
-        departmentID !== undefined &&
-        (typeof departmentID !== "string" || !departmentID.trim())
+        normalizedCode !== undefined &&
+        !validCode(normalizedCode)
     ) {
         return res.status(400).json({
             success: false,
-            message: "A valid department must be selected."
+            message: "Course registration code must contain 1 to 3 letters only."
         });
-    }
-
-    let normalizedCode;
-
-    if (registrationCode !== undefined) {
-        normalizedCode = normalizeCode(registrationCode);
-
-        if (!validCode(normalizedCode)) {
-            return res.status(400).json({
-                success: false,
-                message: "Course registration code must contain 1 to 3 letters only."
-            });
-        }
     }
 
     try {
@@ -363,25 +397,36 @@ export const updateCourse = async (req, res) => {
             changes.courseName = courseName.trim();
         }
 
-        if (departmentID !== undefined) {
-            const normalizedDepartmentID = normalizeID(departmentID);
-
-            const department = await Department.findByPk(
-                normalizedDepartmentID
-            );
-
-            if (!department) {
-                return res.status(400).json({
-                    success: false,
-                    message: "The selected department does not exist."
-                });
-            }
-
-            changes.departmentID = normalizedDepartmentID;
-        }
-
         if (normalizedCode !== undefined) {
             changes.registrationCode = normalizedCode;
+        }
+
+        const nextSchoolID = hasSchool
+            ? normalizeID(req.body.schoolID)
+            : course.schoolID;
+
+        const nextDepartmentID = hasDepartment
+            ? normalizeID(req.body.departmentID)
+            : course.departmentID;
+
+        if (
+            (hasSchool && !nextSchoolID) ||
+            (hasDepartment && !nextDepartmentID)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "A valid school and department must be selected."
+            });
+        }
+
+        if (hasSchool || hasDepartment) {
+            await validateCourseHierarchy(
+                nextSchoolID,
+                nextDepartmentID
+            );
+
+            changes.schoolID = nextSchoolID;
+            changes.departmentID = nextDepartmentID;
         }
 
         await course.update(changes);

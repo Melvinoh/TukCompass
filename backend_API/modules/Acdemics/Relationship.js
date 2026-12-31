@@ -63,6 +63,16 @@ Course.belongsTo(Department, {
     foreignKey: "departmentID"
 });
 
+School.hasMany(Course, {
+    foreignKey: "schoolID",
+    onDelete: "RESTRICT",
+    onUpdate: "CASCADE"
+});
+
+Course.belongsTo(School, {
+    foreignKey: "schoolID"
+});
+
 School.hasMany(Lecturer, {
     foreignKey: "schoolID",
     onDelete: "RESTRICT",
