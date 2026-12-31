@@ -10,7 +10,8 @@ import {
 
 import { upload } from "../../middlewares/upload.js";
 import {
-    
+  authenticate,
+  authorizeRoles
 } from "../../middlewares/Authenticate.js";
 
 const router = express.Router();
