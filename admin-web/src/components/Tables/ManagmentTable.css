@@ -1,7 +1,8 @@
 .management-table-card {
   display: flex;
   flex-direction: column;
-  gap: 17px;
+  gap: 18px;
+  width: 100%;
   min-width: 0;
   padding: 20px;
   border: 1px solid var(--border);
@@ -15,6 +16,10 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 14px;
+}
+
+.management-table-heading-copy {
+  min-width: 0;
 }
 
 .management-table-heading h2 {
@@ -42,6 +47,7 @@
   display: flex;
   align-items: center;
   gap: 9px;
+  min-width: 0;
 }
 
 .management-table-search {
@@ -50,23 +56,37 @@
   gap: 9px;
   flex: 1;
   min-width: 0;
-  height: 42px;
-  padding: 0 11px;
+  height: 43px;
+  padding: 0 12px;
   border: 1px solid var(--border);
   border-radius: 9px;
   background: var(--background, var(--surface));
   color: var(--muted);
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.management-table-search:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
 }
 
 .management-table-search input {
   width: 100%;
   min-width: 0;
+  height: 100%;
   border: 0;
   outline: 0;
   background: transparent;
   color: var(--text);
   font: inherit;
   font-size: 12px;
+}
+
+.management-table-search input::placeholder {
+  color: var(--muted);
+  opacity: 0.8;
 }
 
 .management-table-search button,
@@ -81,12 +101,24 @@
   cursor: pointer;
 }
 
+.management-table-search button {
+  padding: 4px;
+}
+
 .management-table-refresh {
-  width: 40px;
-  height: 40px;
+  width: 42px;
+  height: 42px;
   border: 1px solid var(--border);
   border-radius: 9px;
   background: var(--surface);
+  transition:
+    border-color 0.18s ease,
+    color 0.18s ease;
+}
+
+.management-table-refresh:hover:not(:disabled) {
+  border-color: var(--primary);
+  color: var(--primary);
 }
 
 .management-table-refresh:disabled {
@@ -97,19 +129,22 @@
 .management-table-filters {
   display: flex;
   flex-direction: column;
-  gap: 13px;
+  gap: 14px;
   min-width: 0;
 }
 
 .management-table-scroll {
   width: 100%;
+  min-width: 0;
   overflow-x: auto;
   border: 1px solid var(--border);
   border-radius: 10px;
+  scrollbar-width: thin;
 }
 
 .management-table {
   width: 100%;
+  min-width: 600px;
   border-collapse: collapse;
   text-align: left;
 }
@@ -120,7 +155,7 @@
   border-bottom: 1px solid var(--border);
   color: var(--text);
   font-size: 12px;
-  white-space: nowrap;
+  vertical-align: middle;
 }
 
 .management-table th {
@@ -130,14 +165,23 @@
   font-weight: 750;
   letter-spacing: 0.5px;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
-.management-table tbody tr:last-child td {
-  border-bottom: 0;
+.management-table td {
+  line-height: 1.5;
+}
+
+.management-table tbody tr {
+  transition: background 0.15s ease;
 }
 
 .management-table tbody tr:hover {
   background: var(--primary-soft);
+}
+
+.management-table tbody tr:last-child td {
+  border-bottom: 0;
 }
 
 .management-table-empty {
@@ -145,8 +189,9 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: 150px;
+  gap: 9px;
+  min-height: 155px;
+  padding: 22px;
   color: var(--muted);
   font-size: 12px;
   text-align: center;
@@ -155,6 +200,7 @@
 .management-table-empty strong {
   color: var(--text);
   font-size: 14px;
+  font-weight: 700;
 }
 
 .management-table-pagination {
@@ -174,11 +220,19 @@
 }
 
 .management-table-page-controls button {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: 8px;
   background: var(--surface);
+  transition:
+    border-color 0.18s ease,
+    color 0.18s ease;
+}
+
+.management-table-page-controls button:hover:not(:disabled) {
+  border-color: var(--primary);
+  color: var(--primary);
 }
 
 .management-table-page-controls button:disabled {
@@ -198,10 +252,30 @@
 
 @media (max-width: 600px) {
   .management-table-card {
+    gap: 15px;
     padding: 14px;
+    border-radius: 12px;
+  }
+
+  .management-table-heading {
+    align-items: stretch;
+  }
+
+  .management-table-heading-actions {
+    width: 100%;
+  }
+
+  .management-table-heading-actions > button {
+    flex: 1;
   }
 
   .management-table-pagination {
     align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .management-table-page-controls {
+    width: 100%;
+    justify-content: space-between;
   }
 }

@@ -1,29 +1,42 @@
 import RegistrationForm from "./RegistrationForm";
 
 function CampusActivityForm({
+  config,
+  values,
+  onChange,
+  lookups,
+  files,
+  previews,
+  onFileChange,
+  onRemoveFile,
+  onBack,
+  onSubmit,
   title,
   description,
-  onBack,
-  children,
   actions,
-  editing = false,
+  disabled = false,
   className = "",
 }) {
   return (
     <RegistrationForm
-      eyebrow="CAMPUS LIFE MANAGEMENT"
+      config={config}
+      values={values}
+      onChange={onChange}
+      lookups={lookups}
+      files={files}
+      previews={previews}
+      onFileChange={onFileChange}
+      onRemoveFile={onRemoveFile}
+      onBack={onBack}
+      onSubmit={onSubmit}
       title={title}
       description={description}
+      eyebrow="CAMPUS LIFE MANAGEMENT"
       backLabel="Back to activities"
-      onBack={onBack}
-      showModeTabs={false}
       actions={actions}
+      disabled={disabled}
       className={`campus-activity-form ${className}`}
-    >
-      <div className="campus-activity-form-content">
-        {children}
-      </div>
-    </RegistrationForm>
+    />
   );
 }
 

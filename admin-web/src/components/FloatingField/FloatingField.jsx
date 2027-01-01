@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Check } from "lucide-react";
+
 import "./FloatingField.css";
 
 function FloatingField({
@@ -13,6 +14,8 @@ function FloatingField({
   name,
   autoComplete,
   minLength,
+  maxLength,
+  placeholder,
   rightElement,
 }) {
   const [open, setOpen] = useState(false);
@@ -25,7 +28,8 @@ function FloatingField({
     String(value) !== "";
 
   const selectedOption = options.find(
-    (option) => String(option.value) === String(value)
+    (option) =>
+      String(option.value) === String(value)
   );
 
   useEffect(() => {
@@ -39,7 +43,9 @@ function FloatingField({
     };
 
     const handleEscape = (event) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") {
+        setOpen(false);
+      }
     };
 
     document.addEventListener("mousedown", handleOutsideClick);
@@ -54,7 +60,7 @@ function FloatingField({
   }, []);
 
   const selectOption = (option) => {
-    onChange(option.value);
+    onChange?.(option.value);
     setOpen(false);
   };
 
@@ -66,7 +72,9 @@ function FloatingField({
         hasValue ? "has-value" : "",
         open ? "is-open" : "",
         disabled ? "is-disabled" : "",
-      ].filter(Boolean).join(" ")}
+      ]
+        .filter(Boolean)
+        .join(" ")}
     >
       {type === "select" ? (
         <>
@@ -85,15 +93,21 @@ function FloatingField({
             aria-haspopup="listbox"
             aria-expanded={open}
             aria-controls={menuId}
-            onClick={() => setOpen((previous) => !previous)}
+            onClick={() =>
+              setOpen((previous) => !previous)
+            }
           >
             <span className="floating-select-value">
-              {selectedOption?.label || `Select ${label.toLowerCase()}`}
+              {selectedOption?.label ||
+                placeholder ||
+                `Select ${label.toLowerCase()}`}
             </span>
 
             <ChevronDown
               size={18}
-              className={`floating-select-chevron ${open ? "rotated" : ""}`}
+              className={`floating-select-chevron ${
+                open ? "rotated" : ""
+              }`}
             />
           </button>
 
@@ -109,12 +123,11 @@ function FloatingField({
                   type="button"
                   className="floating-select-option placeholder-option"
                   onClick={() => {
-                    onChange("");
+                    onChange?.("");
                     setOpen(false);
                   }}
                 >
-                  
-                <span>Clear selection</span>
+                  <span>Clear selection</span>
                 </button>
               )}
 
@@ -152,16 +165,22 @@ function FloatingField({
           name={name}
           type={type}
           value={value ?? ""}
-          onChange={(event) => onChange(event.target.value)}
+          onChange={(event) =>
+            onChange?.(event.target.value)
+          }
           placeholder=" "
+          aria-label={label}
           required={required}
           disabled={disabled}
           autoComplete={autoComplete}
           minLength={minLength}
+          maxLength={maxLength}
         />
       )}
 
-      <span className="floating-field-label">{label}</span>
+      <span className="floating-field-label">
+        {label}
+      </span>
 
       {rightElement && (
         <span className="floating-field-action">

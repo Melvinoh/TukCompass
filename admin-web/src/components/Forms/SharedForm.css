@@ -2,6 +2,7 @@
   display: flex;
   flex-direction: column;
   gap: 22px;
+  width: 100%;
   min-width: 0;
   padding: 22px;
   border: 1px solid var(--border);
@@ -9,10 +10,18 @@
   background: var(--surface);
 }
 
+.shared-form-card > form {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  width: 100%;
+  min-width: 0;
+}
+
 .shared-form-topbar {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 18px;
 }
 
 .shared-form-back {
@@ -60,6 +69,7 @@
 }
 
 .shared-form-heading p {
+  max-width: 720px;
   margin: 0;
   color: var(--muted);
   font-size: 13px;
@@ -94,11 +104,263 @@
   color: var(--primary);
 }
 
-.shared-form-content {
+.shared-form-content,
+.shared-form-sections {
   display: flex;
   flex-direction: column;
   gap: 22px;
   min-width: 0;
+}
+
+.shared-form-section {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  min-width: 0;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.shared-form-section:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.shared-form-section-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.shared-form-section-heading h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 750;
+}
+
+.shared-form-section-heading p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.shared-form-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 17px 15px;
+  align-items: start;
+  min-width: 0;
+}
+
+.shared-form-note {
+  margin: 0;
+  padding: 11px 13px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--background, var(--surface));
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.shared-required {
+  color: var(--danger, #d64b4b);
+}
+
+.shared-textarea-field {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  grid-column: 1 / -1;
+}
+
+.shared-textarea-field > label {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.shared-textarea-field textarea {
+  width: 100%;
+  min-height: 110px;
+  padding: 13px 14px;
+  resize: vertical;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  outline: none;
+  background: var(--background, var(--surface));
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.55;
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.shared-textarea-field textarea:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+
+.shared-textarea-field textarea:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.shared-field-counter {
+  align-self: flex-end;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.shared-field-help {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.shared-upload-field {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+
+.shared-upload-heading {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.shared-upload-dropzone {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 72px;
+  padding: 13px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  background: var(--background, var(--surface));
+  cursor: pointer;
+  transition:
+    border-color 0.18s ease,
+    background 0.18s ease;
+}
+
+.shared-upload-dropzone:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.shared-upload-dropzone.is-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.shared-upload-dropzone input {
+  display: none;
+}
+
+.shared-upload-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.shared-upload-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.shared-upload-copy strong {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.shared-upload-copy small {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.shared-upload-selected {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.shared-upload-selected span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shared-upload-selected button,
+.shared-upload-preview button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 27px;
+  height: 27px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--background, var(--surface));
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.shared-upload-selected button:hover,
+.shared-upload-preview button:hover {
+  color: var(--danger, #d64b4b);
+}
+
+.shared-upload-preview {
+  position: relative;
+  width: 100%;
+  max-width: 280px;
+  height: 145px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background, var(--surface));
+}
+
+.shared-upload-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.shared-upload-preview button {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: var(--surface);
 }
 
 .shared-form-actions {
@@ -111,20 +373,23 @@
   border-top: 1px solid var(--border);
 }
 
-.campus-activity-form-content {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-@media (max-width: 600px) {
+@media (max-width: 650px) {
   .shared-form-card {
+    gap: 18px;
     padding: 15px;
+  }
+
+  .shared-form-card > form {
     gap: 18px;
   }
 
   .shared-form-heading h2 {
     font-size: 19px;
+  }
+
+  .shared-form-fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 15px;
   }
 
   .shared-form-actions {
@@ -135,5 +400,9 @@
   .shared-form-actions button {
     width: 100%;
     justify-content: center;
+  }
+
+  .shared-form-mode-tabs {
+    flex-direction: column;
   }
 }

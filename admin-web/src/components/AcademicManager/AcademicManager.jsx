@@ -1,37 +1,48 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Plus,
-  Search,
   Pencil,
   Trash2,
-  X,
-  Save,
   Layers3,
-  RefreshCw,
   Check,
-  ChevronDown,
-  ArrowLeft,
+  Save,
 } from "lucide-react";
 
-import api from "../../services/api";
+import {
+  getAcademicRecords,
+  getAcademicLookups,
+  createAcademicRecord,
+  updateAcademicRecord,
+  createBulkAcademicRecords,
+  deleteAcademicRecord,
+} from "../../services/academicService";
+
 import FloatingField from "../FloatingField/FloatingField";
+import FilterSelect from "../Filters/FilterSelect";
+import RegistrationForm from "../Forms/RegistrationForm";
+import ManagementTable from "../Tables/ManagmentTable";
+
 import "./AcademicManager.css";
 
 function AcademicManager({ config }) {
-  const emptyRecord = () =>
-    Object.fromEntries(
-      config.fields.map((field) => [field.key, ""])
-    );
+  const emptyRecord = useCallback(
+    () =>
+      Object.fromEntries(
+        config.fields.map((field) => [field.key, ""])
+      ),
+    [config.fields]
+  );
 
   const [records, setRecords] = useState([]);
   const [lookups, setLookups] = useState({});
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
+
   const pageSize = 10;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
-  const [form, setForm] = useState(emptyRecord());
-  const [bulkRows, setBulkRows] = useState([emptyRecord()]);
+  const [form, setForm] = useState(emptyRecord);
+  const [bulkRows, setBulkRows] = useState(() => [emptyRecord()]);
 
   const [mode, setMode] = useState("single");
   const [editingID, setEditingID] = useState(null);
@@ -50,18 +61,25 @@ function AcademicManager({ config }) {
   const filterConfig = config.filters || {};
   const filterType = filterConfig.type || "";
 
-  const facultyLookupKey = filterConfig.facultyLookupKey || "faculties";
-  const schoolLookupKey = filterConfig.schoolLookupKey || "schools";
+  const facultyLookupKey =
+    filterConfig.facultyLookupKey || "faculties";
+
+  const schoolLookupKey =
+    filterConfig.schoolLookupKey || "schools";
 
   const faculties = lookups[facultyLookupKey] || [];
   const schools = lookups[schoolLookupKey] || [];
 
-  const visibleSchools = selectedFaculty
-    ? schools.filter(
-        (school) =>
-          String(school.parentID) === String(selectedFaculty)
-      )
-    : schools;
+  const visibleSchools = useMemo(
+    () =>
+      selectedFaculty
+        ? schools.filter(
+            (school) =>
+              String(school.parentID) === String(selectedFaculty)
+          )
+        : schools,
+    [schools, selectedFaculty]
+  );
 
   const loadRecords = useCallback(async () => {
     try {
@@ -78,30 +96,28 @@ function AcademicManager({ config }) {
       }
 
       if (filterType === "faculty-school" && selectedSchool) {
-        params[filterConfig.schoolParam || "schoolID"] = selectedSchool;
+        params[filterConfig.schoolParam || "schoolID"] =
+          selectedSchool;
       }
 
-      const response = await api.get(config.endpoint, { params });
-
-      const loadedRecords = response.data.data || [];
+      const response = await getAcademicRecords(config, params);
+      const loadedRecords = response.data || [];
 
       setRecords(loadedRecords);
       setTotal(
-        response.data.pagination?.total ?? loadedRecords.length
+        response.pagination?.total ?? loadedRecords.length
       );
-
       setError("");
-    } catch (err) {
+    } catch (requestError) {
       setError(
-        err.response?.data?.message ||
+        requestError.response?.data?.message ||
           `Could not load ${config.plural.toLowerCase()}.`
       );
     } finally {
       setLoading(false);
     }
   }, [
-    config.endpoint,
-    config.plural,
+    config,
     filterType,
     filterConfig.param,
     filterConfig.schoolParam,
@@ -109,47 +125,27 @@ function AcademicManager({ config }) {
     selectedFaculty,
     selectedSchool,
     page,
-    pageSize,
   ]);
 
   const loadLookups = useCallback(async () => {
-    if (!config.lookups?.length) {
-      setLookups({});
-      return;
-    }
-
     try {
-      const results = await Promise.all(
-        config.lookups.map(async (lookup) => {
-          const response = await api.get(lookup.endpoint, {
-            params: { limit: 200 },
-          });
-
-          const items = (response.data.data || []).map((item) => ({
-            value: item[lookup.valueKey],
-            label: `${item[lookup.valueKey]} — ${item[lookup.labelKey]}`,
-            name: item[lookup.labelKey],
-            parentID: lookup.parentKey
-              ? item[lookup.parentKey]
-              : "",
-          }));
-
-          return [lookup.key, items];
-        })
-      );
-
-      setLookups(Object.fromEntries(results));
-    } catch (err) {
+      const result = await getAcademicLookups(config);
+      setLookups(result);
+    } catch (requestError) {
       setError(
-        err.response?.data?.message ||
+        requestError.response?.data?.message ||
           "Could not load the related academic records."
       );
     }
-  }, [config.lookups]);
+  }, [config]);
 
   useEffect(() => {
     loadRecords();
   }, [loadRecords]);
+
+  useEffect(() => {
+    loadLookups();
+  }, [loadLookups]);
 
   useEffect(() => {
     setPage(1);
@@ -160,10 +156,6 @@ function AcademicManager({ config }) {
       setPage(totalPages);
     }
   }, [page, totalPages]);
-
-  useEffect(() => {
-    loadLookups();
-  }, [loadLookups]);
 
   const updateForm = (key, value) => {
     const normalized = key.endsWith("ID")
@@ -237,37 +229,36 @@ function AcademicManager({ config }) {
       setSaving(true);
 
       const payload = { ...form };
+      let response;
 
       if (editingID !== null) {
         delete payload[config.idKey];
 
-        const response = await api.put(
-          `${config.endpoint}/${encodeURIComponent(editingID)}`,
+        response = await updateAcademicRecord(
+          config,
+          editingID,
           payload
         );
 
         setNotice(
-          response.data.message ||
+          response.message ||
             `${config.singular} updated successfully.`
         );
       } else {
-        const response = await api.post(
-          `${config.endpoint}${config.createPath}`,
-          payload
-        );
+        response = await createAcademicRecord(config, payload);
 
         setNotice(
-          response.data.message ||
+          response.message ||
             `${config.singular} created successfully.`
         );
       }
 
       closeForm();
       await loadRecords();
-    } catch (err) {
+    } catch (requestError) {
       setError(
-        err.response?.data?.message ||
-          err.response?.data?.error ||
+        requestError.response?.data?.message ||
+          requestError.response?.data?.error ||
           "Could not save this record."
       );
     } finally {
@@ -295,22 +286,22 @@ function AcademicManager({ config }) {
     try {
       setSaving(true);
 
-      const response = await api.post(
-        `${config.endpoint}/bulk`,
-        { items: rows }
+      const response = await createBulkAcademicRecords(
+        config,
+        rows
       );
 
       setNotice(
-        response.data.message ||
+        response.message ||
           "Bulk creation completed successfully."
       );
 
       closeForm();
       await loadRecords();
-    } catch (err) {
+    } catch (requestError) {
       setError(
-        err.response?.data?.message ||
-          err.response?.data?.error ||
+        requestError.response?.data?.message ||
+          requestError.response?.data?.error ||
           "Bulk creation failed. Please check your records."
       );
     } finally {
@@ -334,19 +325,17 @@ function AcademicManager({ config }) {
     setNotice("");
 
     try {
-      const response = await api.delete(
-        `${config.endpoint}/${encodeURIComponent(id)}`
-      );
+      const response = await deleteAcademicRecord(config, id);
 
       setNotice(
-        response.data.message ||
+        response.message ||
           `${config.singular} deleted successfully.`
       );
 
       await loadRecords();
-    } catch (err) {
+    } catch (requestError) {
       setError(
-        err.response?.data?.message ||
+        requestError.response?.data?.message ||
           "Could not delete this record. It may still have linked records."
       );
     }
@@ -373,10 +362,9 @@ function AcademicManager({ config }) {
         value={values[field.key] ?? ""}
         onChange={(value) => onUpdate(field.key, value)}
         required={field.required}
-        disabled={
-          isEditing && field.key === config.idKey
-        }
+        disabled={isEditing && field.key === config.idKey}
         options={getOptions(field)}
+        name={field.key}
       />
     ));
 
@@ -423,34 +411,21 @@ function AcademicManager({ config }) {
   const renderFacultySchoolFilters = () => (
     <section className="academic-filter-section academic-department-filters">
       <div className="academic-faculty-filter">
-        <label htmlFor="academic-faculty-filter">
-          Faculty
-        </label>
-
-        <div className="academic-filter-select-wrap">
-          <select
-            id="academic-faculty-filter"
-            className="academic-filter-select"
-            value={selectedFaculty}
-            onChange={(event) => {
-              setSelectedFaculty(event.target.value);
-              setSelectedSchool("");
-            }}
-          >
-            <option value="">All faculties</option>
-
-            {faculties.map((faculty) => (
-              <option
-                key={faculty.value}
-                value={String(faculty.value)}
-              >
-                {faculty.name}
-              </option>
-            ))}
-          </select>
-
-          <ChevronDown size={16} />
-        </div>
+        <FilterSelect
+          label="Faculty"
+          value={selectedFaculty}
+          onChange={(value) => {
+            setSelectedFaculty(value);
+            setSelectedSchool("");
+          }}
+          options={[
+            { value: "", label: "All faculties" },
+            ...faculties.map((faculty) => ({
+              value: String(faculty.value),
+              label: faculty.name,
+            })),
+          ]}
+        />
       </div>
 
       <div className="academic-school-filter">
@@ -499,6 +474,49 @@ function AcademicManager({ config }) {
     </section>
   );
 
+  const tableColumns = [
+    ...config.tableColumns.map((column) => ({
+      key: column.key,
+      label: column.label,
+      render: (record) => record[column.key] || "—",
+    })),
+    {
+      key: "actions",
+      label: "Actions",
+      className: "actions-column",
+      render: (record) => (
+        <div className="academic-row-actions">
+          <button
+            type="button"
+            className="edit-action"
+            onClick={() => startEdit(record)}
+            title="Edit record"
+            aria-label={`Edit ${record[config.nameKey]}`}
+          >
+            <Pencil size={16} />
+          </button>
+
+          <button
+            type="button"
+            className="delete-action"
+            onClick={() => handleDelete(record)}
+            title="Delete record"
+            aria-label={`Delete ${record[config.nameKey]}`}
+          >
+            <Trash2 size={16} />
+          </button>
+        </div>
+      ),
+    },
+  ];
+
+  const tablePagination = {
+    page,
+    limit: pageSize,
+    total,
+    totalPages,
+  };
+
   return (
     <div className="academic-manager">
       <section className="academic-page-heading">
@@ -508,7 +526,6 @@ function AcademicManager({ config }) {
           </span>
 
           <h1>{config.plural}</h1>
-
           <p>{config.description}</p>
         </div>
 
@@ -523,48 +540,50 @@ function AcademicManager({ config }) {
       </section>
 
       {error && (
-        <div className="academic-alert error-alert">
+        <div className="academic-alert error-alert" role="alert">
           <span>{error}</span>
-
-          <button
-            type="button"
-            onClick={() => setError("")}
-            aria-label="Dismiss error"
-          >
-            <X size={16} />
+          <button type="button" onClick={() => setError("")}>
+            ×
           </button>
         </div>
       )}
 
       {notice && (
-        <div className="academic-alert success-alert">
+        <div className="academic-alert success-alert" role="status">
           <span>{notice}</span>
-
-          <button
-            type="button"
-            onClick={() => setNotice("")}
-            aria-label="Dismiss message"
-          >
-            <X size={16} />
+          <button type="button" onClick={() => setNotice("")}>
+            ×
           </button>
         </div>
       )}
 
       {!formOpen ? (
-        <section className="academic-list-card">
-          <div className="academic-toolbar">
-            <div className="academic-card-heading">
-              <div>
-                <h2>
-                  Registered {config.plural.toLowerCase()}
-                </h2>
+        <ManagementTable
+          title={`Registered ${config.plural.toLowerCase()}`}
+          description="Search, filter, edit or remove existing records."
+          records={records}
+          columns={tableColumns}
+          loading={loading}
+          search={search}
+          onSearchChange={setSearch}
+          onRefresh={loadRecords}
+          rowKey={config.idKey}
+          pagination={tablePagination}
+          onPageChange={(nextPage) =>
+            setPage(
+              Math.max(1, Math.min(totalPages, nextPage))
+            )
+          }
+          filters={
+            <>
+              {filterType === "faculty-chips" &&
+                renderFacultyChips()}
 
-                <p>
-                  Search, filter, edit or remove existing records.
-                </p>
-              </div>
-            </div>
-
+              {filterType === "faculty-school" &&
+                renderFacultySchoolFilters()}
+            </>
+          }
+          actions={
             <button
               type="button"
               className="academic-add-button"
@@ -573,232 +592,35 @@ function AcademicManager({ config }) {
               <Plus size={17} />
               Add {config.singular}
             </button>
-          </div>
-
-          {filterType === "faculty-chips" &&
-            renderFacultyChips()}
-
-          {filterType === "faculty-school" &&
-            renderFacultySchoolFilters()}
-
-          <div className="academic-list-tools">
-            <div className="academic-search">
-              <Search size={17} />
-
-              <input
-                value={search}
-                onChange={(event) =>
-                  setSearch(event.target.value)
-                }
-                placeholder={`Search ${config.plural.toLowerCase()}...`}
-                aria-label={`Search ${config.plural.toLowerCase()}`}
-              />
-
-              {search && (
-                <button
-                  type="button"
-                  className="academic-clear-search"
-                  onClick={() => setSearch("")}
-                  aria-label="Clear search"
-                >
-                  <X size={15} />
-                </button>
-              )}
-            </div>
-
-            <button
-              type="button"
-              className="academic-refresh"
-              onClick={loadRecords}
-              disabled={loading}
-              title="Refresh records"
-              aria-label="Refresh records"
-            >
-              <RefreshCw
-                size={17}
-                className={loading ? "refresh-spinning" : ""}
-              />
-            </button>
-          </div>
-
-          {loading ? (
-            <div className="academic-empty">
-              Loading records...
-            </div>
-          ) : records.length === 0 ? (
-            <div className="academic-empty">
-              <Layers3 size={28} />
-
-              <strong>No records found</strong>
-
-              <span>
-                Try changing your filters or create your first{" "}
-                {config.singular.toLowerCase()}.
-              </span>
-            </div>
-          ) : (
-            <div className="academic-table-wrap">
-              <table className="academic-table">
-                <thead>
-                  <tr>
-                    {config.tableColumns.map((column) => (
-                      <th key={column.key}>
-                        {column.label}
-                      </th>
-                    ))}
-
-                    <th className="actions-column">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {records.map((record) => (
-                    <tr key={record[config.idKey]}>
-                      {config.tableColumns.map((column) => (
-                        <td key={column.key}>
-                          {record[column.key] || "—"}
-                        </td>
-                      ))}
-
-                      <td>
-                        <div className="academic-row-actions">
-                          <button
-                            type="button"
-                            className="edit-action"
-                            onClick={() => startEdit(record)}
-                            title="Edit record"
-                            aria-label={`Edit ${record[config.nameKey]}`}
-                          >
-                            <Pencil size={16} />
-                          </button>
-
-                          <button
-                            type="button"
-                            className="delete-action"
-                            onClick={() => handleDelete(record)}
-                            title="Delete record"
-                            aria-label={`Delete ${record[config.nameKey]}`}
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {!loading && total > 0 && (
-            <div className="academic-pagination">
-              <div className="academic-pagination-info">
-                Showing{" "}
-                <strong>{(page - 1) * pageSize + 1}</strong>
-                {" "}to{" "}
-                <strong>{Math.min(page * pageSize, total)}</strong>
-                {" "}of{" "}
-                <strong>{total}</strong> records
-              </div>
-
-              <div className="academic-pagination-controls">
-                <button
-                  type="button"
-                  onClick={() => setPage((current) => Math.max(1, current - 1))}
-                  disabled={page <= 1}
-                >
-                  Previous
-                </button>
-
-                <span>
-                  Page <strong>{page}</strong> of{" "}
-                  <strong>{totalPages}</strong>
-                </span>
-
-                <button
-                  type="button"
-                  onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
-                  disabled={page >= totalPages}
-                >
-                  Next
-                </button>
-              </div>
-            </div>
-          )}
-        </section>
+          }
+          emptyTitle="No records found"
+          emptyMessage={`Try changing your filters or create your first ${config.singular.toLowerCase()}.`}
+          className="academic-shared-table"
+        />
       ) : (
-        <section className="academic-inline-form">
-          <div className="academic-form-topbar">
-            <button
-              type="button"
-              className="academic-back-button"
-              onClick={closeForm}
-            >
-              <ArrowLeft size={19} />
-              <span>Back to {config.plural}</span>
-            </button>
-
-            <div className="academic-form-heading">
-              <span className="academic-eyebrow">
-                ACADEMIC MANAGEMENT
-              </span>
-
-              <h2>
-                {editingID !== null
-                  ? `Edit ${config.singular}`
-                  : `Add ${config.singular}`}
-              </h2>
-
-              <p>
-                {editingID !== null
-                  ? `Update the selected ${config.singular.toLowerCase()} details.`
-                  : `Enter the details to create a ${config.singular.toLowerCase()}.`}
-              </p>
-            </div>
-          </div>
-
-          {error && (
-            <div className="academic-alert error-alert">
-              <span>{error}</span>
-
-              <button
-                type="button"
-                onClick={() => setError("")}
-                aria-label="Dismiss error"
-              >
-                <X size={16} />
-              </button>
-            </div>
-          )}
-
-          {!editingID && (
-            <div className="academic-mode-tabs">
-              <button
-                type="button"
-                className={
-                  mode === "single" ? "selected" : ""
-                }
-                onClick={() => setMode("single")}
-              >
-                <Plus size={16} />
-                Single creation
-              </button>
-
-              <button
-                type="button"
-                className={
-                  mode === "bulk" ? "selected" : ""
-                }
-                onClick={() => setMode("bulk")}
-              >
-                <Layers3 size={16} />
-                Bulk creation
-              </button>
-            </div>
-          )}
-
+        <RegistrationForm
+          eyebrow="ACADEMIC MANAGEMENT"
+          title={
+            editingID !== null
+              ? `Edit ${config.singular}`
+              : `Add ${config.singular}`
+          }
+          description={
+            editingID !== null
+              ? `Update the selected ${config.singular.toLowerCase()} details.`
+              : `Enter the details to create a ${config.singular.toLowerCase()}.`
+          }
+          backLabel={`Back to ${config.plural}`}
+          onBack={closeForm}
+          showModeTabs={editingID === null}
+          mode={mode}
+          onModeChange={setMode}
+          modeOptions={[
+            { value: "single", label: "Single creation" },
+            { value: "bulk", label: "Bulk creation" },
+          ]}
+          className="academic-shared-form"
+        >
           {mode === "single" || editingID !== null ? (
             <form
               className="academic-inline-form-body"
@@ -824,7 +646,6 @@ function AcademicManager({ config }) {
                   disabled={saving}
                 >
                   <Save size={16} />
-
                   {saving
                     ? "Saving..."
                     : editingID !== null
@@ -856,14 +677,9 @@ function AcademicManager({ config }) {
 
               <div className="bulk-records">
                 {bulkRows.map((row, index) => (
-                  <div
-                    className="bulk-record"
-                    key={index}
-                  >
+                  <div className="bulk-record" key={index}>
                     <div className="bulk-record-heading">
-                      <strong>
-                        Record {index + 1}
-                      </strong>
+                      <strong>Record {index + 1}</strong>
 
                       {bulkRows.length > 1 && (
                         <button
@@ -872,8 +688,7 @@ function AcademicManager({ config }) {
                           onClick={() =>
                             setBulkRows((previous) =>
                               previous.filter(
-                                (_, rowIndex) =>
-                                  rowIndex !== index
+                                (_, rowIndex) => rowIndex !== index
                               )
                             )
                           }
@@ -885,10 +700,8 @@ function AcademicManager({ config }) {
                     </div>
 
                     <div className="academic-fields-grid">
-                      {renderFields(
-                        row,
-                        (key, value) =>
-                          updateBulkRow(index, key, value)
+                      {renderFields(row, (key, value) =>
+                        updateBulkRow(index, key, value)
                       )}
                     </div>
                   </div>
@@ -905,6 +718,7 @@ function AcademicManager({ config }) {
                       emptyRecord(),
                     ])
                   }
+                  disabled={saving}
                 >
                   <Plus size={16} />
                   Add another row
@@ -916,15 +730,12 @@ function AcademicManager({ config }) {
                   disabled={saving}
                 >
                   <Layers3 size={16} />
-
-                  {saving
-                    ? "Creating..."
-                    : "Create all records"}
+                  {saving ? "Creating..." : "Create all records"}
                 </button>
               </div>
             </form>
           )}
-        </section>
+        </RegistrationForm>
       )}
     </div>
   );
