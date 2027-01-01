@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+
 import {
   UserPlus,
   Users,
@@ -14,10 +21,8 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
-  Search,
   X,
   Save,
-  Layers3,
 } from "lucide-react";
 
 import FloatingField from "../FloatingField/FloatingField";
@@ -40,7 +45,6 @@ const emptyForm = (role) => ({
   confirmPassword: "",
   userID: "",
   schoolID: "",
-  departmentID: "",
   courseID: "",
   classID: "",
   role,
@@ -71,8 +75,6 @@ const normalizeOptions = (
     label: includeID
       ? `${item[labelKey]} (${item[valueKey]})`
       : String(item[labelKey]),
-    name: item[labelKey],
-    schoolID: item.schoolID,
   }));
 
 const parseCSV = (text) => {
@@ -81,14 +83,14 @@ const parseCSV = (text) => {
   let cell = "";
   let insideQuotes = false;
 
-  for (let index = 0; index < text.length; index += 1) {
-    const character = text[index];
-    const next = text[index + 1];
+  for (let i = 0; i < text.length; i += 1) {
+    const character = text[i];
+    const next = text[i + 1];
 
     if (character === '"') {
       if (insideQuotes && next === '"') {
         cell += '"';
-        index += 1;
+        i += 1;
       } else {
         insideQuotes = !insideQuotes;
       }
@@ -100,12 +102,12 @@ const parseCSV = (text) => {
       !insideQuotes
     ) {
       if (character === "\r" && next === "\n") {
-        index += 1;
+        i += 1;
       }
 
       row.push(cell);
 
-      if (row.some((value) => value.trim() !== "")) {
+      if (row.some((value) => value.trim())) {
         rows.push(row);
       }
 
@@ -118,7 +120,7 @@ const parseCSV = (text) => {
 
   row.push(cell);
 
-  if (row.some((value) => value.trim() !== "")) {
+  if (row.some((value) => value.trim())) {
     rows.push(row);
   }
 
@@ -133,7 +135,8 @@ const normalizeHeader = (value) =>
 
 function PeopleManager({ role = "student" }) {
   const details =
-    peopleConfig.roles[role] || peopleConfig.roles.student;
+    peopleConfig.roles[role] ||
+    peopleConfig.roles.student;
 
   const PageIcon = roleIcons[role] || Users;
 
@@ -141,15 +144,21 @@ function PeopleManager({ role = "student" }) {
   const isLecturer = role === "lecturer";
   const isAdmin = role === "admin";
 
+  // --------------------------------------------------
+  // STATE
+  // --------------------------------------------------
+
   const [records, setRecords] = useState([]);
 
   const [schools, setSchools] = useState([]);
-  const [departments, setDepartments] = useState([]);
   const [courses, setCourses] = useState([]);
   const [classes, setClasses] = useState([]);
 
   const [form, setForm] = useState(() => emptyForm(role));
-  const [bulkRows, setBulkRows] = useState([emptyPerson()]);
+
+  const [bulkRows, setBulkRows] = useState([
+    emptyPerson(),
+  ]);
 
   const [formOpen, setFormOpen] = useState(false);
   const [mode, setMode] = useState("single");
@@ -187,6 +196,10 @@ function PeopleManager({ role = "student" }) {
 
   const isEditing = editingID !== null;
 
+  // --------------------------------------------------
+  // LOAD PEOPLE
+  // --------------------------------------------------
+
   const loadPeople = useCallback(async () => {
     try {
       setLoading(true);
@@ -206,7 +219,8 @@ function PeopleManager({ role = "student" }) {
         params.courseID = selectedCourse;
       }
 
-      const response = await peopleService.getPeople(params);
+      const response =
+        await peopleService.getPeople(params);
 
       const loadedRecords = response.data || [];
 
@@ -217,15 +231,15 @@ function PeopleManager({ role = "student" }) {
           page,
           limit: PAGE_SIZE,
           total: loadedRecords.length,
-          totalPages: Math.ceil(loadedRecords.length / PAGE_SIZE),
+          totalPages: Math.ceil(
+            loadedRecords.length / PAGE_SIZE
+          ),
         }
       );
-
-      setError("");
     } catch (err) {
       setError(
         err.response?.data?.message ||
-          "Unable to load registered accounts."
+        "Unable to load registered accounts."
       );
     } finally {
       setLoading(false);
@@ -239,9 +253,15 @@ function PeopleManager({ role = "student" }) {
     selectedCourse,
   ]);
 
+  // --------------------------------------------------
+  // LOAD SCHOOLS
+  // Used by BOTH students and lecturers.
+  // --------------------------------------------------
+
   const loadSchools = useCallback(async () => {
     try {
-      const response = await peopleService.getSchools();
+      const response =
+        await peopleService.getSchools();
 
       setSchools(
         normalizeOptions(
@@ -253,32 +273,18 @@ function PeopleManager({ role = "student" }) {
     } catch (err) {
       setError(
         err.response?.data?.message ||
-          "Unable to load schools."
+        "Unable to load schools."
       );
     }
   }, []);
 
-  const loadDepartments = useCallback(async () => {
-    try {
-      const response = await peopleService.getDepartments();
-
-      setDepartments(
-        normalizeOptions(
-          response.data,
-          "departmentID",
-          "departmentName"
-        )
-      );
-    } catch (err) {
-      setError(
-        err.response?.data?.message ||
-          "Unable to load departments."
-      );
-    }
-  }, []);
+  // --------------------------------------------------
+  // LOAD COURSES
+  // Used only by student registration.
+  // --------------------------------------------------
 
   const loadCourses = useCallback(async (params = {}) => {
-    if (!params.schoolID && !params.departmentID) {
+    if (!params.schoolID) {
       setCourses([]);
       return;
     }
@@ -286,7 +292,8 @@ function PeopleManager({ role = "student" }) {
     try {
       setLoadingOptions(true);
 
-      const response = await peopleService.getCourses(params);
+      const response =
+        await peopleService.getCourses(params);
 
       setCourses(
         normalizeOptions(
@@ -301,12 +308,16 @@ function PeopleManager({ role = "student" }) {
 
       setError(
         err.response?.data?.message ||
-          "Unable to load courses."
+        "Unable to load courses."
       );
     } finally {
       setLoadingOptions(false);
     }
   }, []);
+
+  // --------------------------------------------------
+  // LOAD CLASSES
+  // --------------------------------------------------
 
   const loadClasses = useCallback(async (courseID) => {
     if (!courseID) {
@@ -317,12 +328,15 @@ function PeopleManager({ role = "student" }) {
     try {
       setLoadingOptions(true);
 
-      const response = await peopleService.getClasses(courseID);
+      const response =
+        await peopleService.getClasses(courseID);
 
       setClasses(
         (response.data || []).map((item) => ({
           value: String(item.classID),
-          label: `${item.classID} — Enrolled ${item.enrolmentYear}${
+          label: `${item.classID} — Enrolled ${
+            item.enrolmentYear
+          }${
             item.academicYear
               ? ` (${item.academicYear})`
               : ""
@@ -334,12 +348,16 @@ function PeopleManager({ role = "student" }) {
 
       setError(
         err.response?.data?.message ||
-          "Unable to load classes for this course."
+        "Unable to load classes."
       );
     } finally {
       setLoadingOptions(false);
     }
   }, []);
+
+  // --------------------------------------------------
+  // INITIAL LOADING
+  // --------------------------------------------------
 
   useEffect(() => {
     loadPeople();
@@ -348,6 +366,7 @@ function PeopleManager({ role = "student" }) {
   useEffect(() => {
     setForm(emptyForm(role));
     setBulkRows([emptyPerson()]);
+
     setFormOpen(false);
     setMode("single");
     setEditingID(null);
@@ -359,22 +378,28 @@ function PeopleManager({ role = "student" }) {
     setSelectedCourse("");
 
     setSchools([]);
-    setDepartments([]);
     setCourses([]);
     setClasses([]);
 
     setError("");
     setNotice("");
+    setImportNotice("");
     setCreatedAccount(null);
 
-    if (isStudent) {
+    // Both students and lecturers need schools.
+    if (isStudent || isLecturer) {
       loadSchools();
     }
+  }, [
+    role,
+    isStudent,
+    isLecturer,
+    loadSchools,
+  ]);
 
-    if (isStudent || isLecturer) {
-      loadDepartments();
-    }
-  }, [role, isStudent, isLecturer, loadSchools, loadDepartments]);
+  // --------------------------------------------------
+  // FORM HELPERS
+  // --------------------------------------------------
 
   const updateForm = (key, value) => {
     setForm((previous) => ({
@@ -405,12 +430,14 @@ function PeopleManager({ role = "student" }) {
   const resetForm = () => {
     setForm(emptyForm(role));
     setBulkRows([emptyPerson()]);
+
     setEditingID(null);
     setMode("single");
     setFormOpen(false);
 
     setPassword("");
     setConfirmPassword("");
+
     setCourses([]);
     setClasses([]);
 
@@ -422,6 +449,7 @@ function PeopleManager({ role = "student" }) {
   const openCreateForm = (selectedMode = "single") => {
     setForm(emptyForm(role));
     setBulkRows([emptyPerson()]);
+
     setEditingID(null);
 
     setMode(selectedMode);
@@ -429,6 +457,7 @@ function PeopleManager({ role = "student" }) {
 
     setPassword("");
     setConfirmPassword("");
+
     setCourses([]);
     setClasses([]);
 
@@ -458,6 +487,13 @@ function PeopleManager({ role = "student" }) {
     setCreatedAccount(null);
   };
 
+  // --------------------------------------------------
+  // SCHOOL CHANGE
+  //
+  // Students: school change loads courses.
+  // Lecturers: school change only selects primary school.
+  // --------------------------------------------------
+
   const handleSchoolChange = async (schoolID) => {
     setForm((previous) => ({
       ...previous,
@@ -469,26 +505,14 @@ function PeopleManager({ role = "student" }) {
     setCourses([]);
     setClasses([]);
 
-    if (schoolID) {
+    if (isStudent && schoolID) {
       await loadCourses({ schoolID });
     }
   };
 
-  const handleDepartmentChange = async (departmentID) => {
-    setForm((previous) => ({
-      ...previous,
-      departmentID,
-      courseID: "",
-      classID: "",
-    }));
-
-    setCourses([]);
-    setClasses([]);
-
-    if (isStudent && departmentID) {
-      await loadCourses({ departmentID });
-    }
-  };
+  // --------------------------------------------------
+  // COURSE CHANGE
+  // --------------------------------------------------
 
   const handleCourseChange = async (courseID) => {
     setForm((previous) => ({
@@ -504,21 +528,31 @@ function PeopleManager({ role = "student" }) {
     }
   };
 
-  const validatePerson = (person, index = null) => {
-    const prefix = index === null ? "" : `Record ${index + 1}: `;
+  // --------------------------------------------------
+  // VALIDATE INDIVIDUAL PERSON
+  // --------------------------------------------------
 
-    if (!person.fname.trim() || !person.sname.trim()) {
+  const validatePerson = (person, index = null) => {
+    const prefix =
+      index === null
+        ? ""
+        : `Record ${index + 1}: `;
+
+    const fname = String(person.fname || "").trim();
+    const sname = String(person.sname || "").trim();
+    const email = String(person.email || "")
+      .trim()
+      .toLowerCase();
+
+    const mobile = String(person.mobile || "").trim();
+
+    if (!fname || !sname) {
       return `${prefix}Enter the first name and surname.`;
     }
 
-    if (
-      person.fname.trim().length > 15 ||
-      person.sname.trim().length > 15
-    ) {
+    if (fname.length > 15 || sname.length > 15) {
       return `${prefix}Names must not exceed 15 characters.`;
     }
-
-    const email = person.email.trim();
 
     if (
       !email ||
@@ -528,12 +562,14 @@ function PeopleManager({ role = "student" }) {
       return `${prefix}Enter a valid email address of at most 30 characters.`;
     }
 
-    if (person.mobile.trim().length > 15) {
+    if (mobile.length > 15) {
       return `${prefix}Mobile number must not exceed 15 characters.`;
     }
 
     if (isLecturer) {
-      const userID = person.userID.trim().toUpperCase();
+      const userID = String(person.userID || "")
+        .trim()
+        .toUpperCase();
 
       if (!/^L[A-Z]{3}\/\d{5}$/.test(userID)) {
         return `${prefix}Lecturer ID must follow this format: LCCI/00086.`;
@@ -541,7 +577,9 @@ function PeopleManager({ role = "student" }) {
     }
 
     if (isAdmin) {
-      const userID = person.userID.trim().toUpperCase();
+      const userID = String(person.userID || "")
+        .trim()
+        .toUpperCase();
 
       if (!/^A[A-Z]{3}\/\d{5}$/.test(userID)) {
         return `${prefix}Administrator ID must follow this format: ACCI/00045.`;
@@ -551,12 +589,16 @@ function PeopleManager({ role = "student" }) {
     return "";
   };
 
-  
+  // --------------------------------------------------
+  // SINGLE REGISTRATION VALIDATION
+  // --------------------------------------------------
 
   const validateSingleForm = () => {
     const personError = validatePerson(form);
 
-    if (personError) return personError;
+    if (personError) {
+      return personError;
+    }
 
     if (!isEditing) {
       if (form.password.length < 8) {
@@ -567,29 +609,35 @@ function PeopleManager({ role = "student" }) {
         return "The passwords do not match.";
       }
 
-      if (isStudent && !form.schoolID) {
-        return "Select the student's school.";
+      if (isStudent) {
+        if (!form.schoolID) {
+          return "Select the student's school.";
+        }
+
+        if (!form.courseID) {
+          return "Select the student's course.";
+        }
+
+        if (!form.classID) {
+          return "Select an existing class.";
+        }
+
+        if (classes.length === 0) {
+          return "No class is available for this course. Create a class in Academic Management first.";
+        }
       }
 
-      if (isStudent && !form.courseID) {
-        return "Select the student's course.";
-      }
-
-      if (isStudent && !form.classID) {
-        return "Select an existing class.";
-      }
-
-      if (isStudent && classes.length === 0) {
-        return "No class is available for this course. Create a class in Academic Management first.";
-      }
-
-      if (isLecturer && !form.departmentID) {
-        return "Select the lecturer's department.";
+      if (isLecturer && !form.schoolID) {
+        return "Select the lecturer's primary school.";
       }
     }
 
     return "";
   };
+
+  // --------------------------------------------------
+  // SINGLE REGISTRATION SUBMISSION
+  // --------------------------------------------------
 
   const handleSingleSubmit = async (event) => {
     event.preventDefault();
@@ -609,18 +657,20 @@ function PeopleManager({ role = "student" }) {
       setSaving(true);
 
       if (isEditing) {
-        const response = await peopleService.updatePerson(
-          editingID,
-          {
-            fname: form.fname.trim(),
-            sname: form.sname.trim(),
-            email: form.email.trim(),
-            mobile: form.mobile.trim(),
-          }
-        );
+        const response =
+          await peopleService.updatePerson(
+            editingID,
+            {
+              fname: form.fname.trim(),
+              sname: form.sname.trim(),
+              email: form.email.trim(),
+              mobile: form.mobile.trim(),
+            }
+          );
 
         setNotice(
-          response.message || "Account updated successfully."
+          response.message ||
+          "Account updated successfully."
         );
       } else {
         const payload = {
@@ -638,45 +688,64 @@ function PeopleManager({ role = "student" }) {
           payload.classID = form.classID;
         }
 
+        // IMPORTANT:
+        // Lecturer registration sends schoolID.
+        // No departmentID is sent.
         if (isLecturer) {
-          payload.userID = form.userID.trim().toUpperCase();
-          payload.departmentID = form.departmentID;
+          payload.userID = form.userID
+            .trim()
+            .toUpperCase();
+
+          payload.schoolID = form.schoolID;
         }
 
         if (isAdmin) {
-          payload.userID = form.userID.trim().toUpperCase();
+          payload.userID = form.userID
+            .trim()
+            .toUpperCase();
         }
 
-        const response = await peopleService.createPerson(payload);
+        const response =
+          await peopleService.createPerson(payload);
 
         setCreatedAccount(response.user || null);
 
         setNotice(
-          response.message || "Account created successfully."
+          response.message ||
+          "Account created successfully."
         );
       }
 
       resetForm();
+
       setPage(1);
 
       await loadPeople();
     } catch (err) {
       setError(
         err.response?.data?.message ||
-          err.response?.data?.error ||
-          "Unable to save this account."
+        err.response?.data?.error ||
+        "Unable to save this account."
       );
     } finally {
       setSaving(false);
     }
   };
 
+  // --------------------------------------------------
+  // ACTIVATE / DEACTIVATE
+  // --------------------------------------------------
+
   const handleDeactivate = async (record) => {
     const nextStatus =
-      record.status === "active" ? "inactive" : "active";
+      record.status === "active"
+        ? "inactive"
+        : "active";
 
     const action =
-      nextStatus === "inactive" ? "deactivate" : "reactivate";
+      nextStatus === "inactive"
+        ? "deactivate"
+        : "reactivate";
 
     const confirmed = window.confirm(
       `Are you sure you want to ${action} ${record.fname} ${record.sname} (${record.userID})?`
@@ -690,7 +759,9 @@ function PeopleManager({ role = "student" }) {
 
       const response =
         nextStatus === "inactive"
-          ? await peopleService.deactivatePerson(record.userID)
+          ? await peopleService.deactivatePerson(
+              record.userID
+            )
           : await peopleService.updatePersonStatus(
               record.userID,
               "active"
@@ -698,17 +769,21 @@ function PeopleManager({ role = "student" }) {
 
       setNotice(
         response.message ||
-          `Account ${action}d successfully.`
+        `Account ${action}d successfully.`
       );
 
       await loadPeople();
     } catch (err) {
       setError(
         err.response?.data?.message ||
-          "Unable to change account status."
+        "Unable to change account status."
       );
     }
   };
+
+  // --------------------------------------------------
+  // SEARCH AND FILTERS
+  // --------------------------------------------------
 
   const handleSearchChange = (value) => {
     setSearch(value);
@@ -718,6 +793,7 @@ function PeopleManager({ role = "student" }) {
   const handleSchoolFilterChange = async (schoolID) => {
     setSelectedSchool(schoolID);
     setSelectedCourse("");
+
     setPage(1);
     setCourses([]);
 
@@ -731,9 +807,15 @@ function PeopleManager({ role = "student" }) {
     setPage(1);
   };
 
+  // --------------------------------------------------
+  // BULK ROW MANAGEMENT
+  // --------------------------------------------------
+
   const updateBulkRows = (nextRows) => {
     if (nextRows.length > MAX_BULK_ROWS) {
-      setError(`A maximum of ${MAX_BULK_ROWS} records is allowed per batch.`);
+      setError(
+        `A maximum of ${MAX_BULK_ROWS} records is allowed per batch.`
+      );
       return;
     }
 
@@ -744,11 +826,16 @@ function PeopleManager({ role = "student" }) {
 
   const addBulkRow = () => {
     if (bulkRows.length >= MAX_BULK_ROWS) {
-      setError(`A maximum of ${MAX_BULK_ROWS} records is allowed per batch.`);
+      setError(
+        `A maximum of ${MAX_BULK_ROWS} records is allowed per batch.`
+      );
       return;
     }
 
-    updateBulkRows([...bulkRows, emptyPerson()]);
+    updateBulkRows([
+      ...bulkRows,
+      emptyPerson(),
+    ]);
   };
 
   const removeBulkRow = (index) => {
@@ -758,12 +845,23 @@ function PeopleManager({ role = "student" }) {
     }
 
     updateBulkRows(
-      bulkRows.filter((_, rowIndex) => rowIndex !== index)
+      bulkRows.filter(
+        (_, rowIndex) => rowIndex !== index
+      )
     );
   };
 
+  // --------------------------------------------------
+  // CSV TEMPLATE
+  // --------------------------------------------------
+
   const downloadTemplate = () => {
-    const headers = ["fname", "sname", "email", "mobile"];
+    const headers = [
+      "fname",
+      "sname",
+      "email",
+      "mobile",
+    ];
 
     if (isLecturer || isAdmin) {
       headers.push("userID");
@@ -788,6 +886,10 @@ function PeopleManager({ role = "student" }) {
     URL.revokeObjectURL(url);
   };
 
+  // --------------------------------------------------
+  // CSV IMPORT
+  // --------------------------------------------------
+
   const handleCSVImport = async (event) => {
     const file = event.target.files?.[0];
 
@@ -802,8 +904,8 @@ function PeopleManager({ role = "student" }) {
         throw new Error("Please select a CSV file.");
       }
 
-      const text = await file.text();
-      const parsed = parseCSV(text);
+      const fileText = await file.text();
+      const parsed = parseCSV(fileText);
 
       if (parsed.length < 2) {
         throw new Error(
@@ -813,15 +915,20 @@ function PeopleManager({ role = "student" }) {
 
       const headers = parsed[0].map(normalizeHeader);
 
-      const requiredHeaders = ["fname", "sname", "email"];
+      const requiredHeaders = [
+        "fname",
+        "sname",
+        "email",
+      ];
 
       if (isLecturer || isAdmin) {
         requiredHeaders.push("userid");
       }
 
-      const missingHeaders = requiredHeaders.filter(
-        (header) => !headers.includes(header)
-      );
+      const missingHeaders =
+        requiredHeaders.filter(
+          (header) => !headers.includes(header)
+        );
 
       if (missingHeaders.length) {
         throw new Error(
@@ -829,21 +936,23 @@ function PeopleManager({ role = "student" }) {
         );
       }
 
-      const importedRows = parsed.slice(1).map((cells) => {
-        const record = {};
+      const importedRows = parsed
+        .slice(1)
+        .map((cells) => {
+          const record = {};
 
-        headers.forEach((header, index) => {
-          record[header] = cells[index] || "";
+          headers.forEach((header, index) => {
+            record[header] = cells[index] || "";
+          });
+
+          return {
+            fname: record.fname || "",
+            sname: record.sname || "",
+            email: record.email || "",
+            mobile: record.mobile || "",
+            userID: record.userid || "",
+          };
         });
-
-        return {
-          fname: record.fname || "",
-          sname: record.sname || "",
-          email: record.email || "",
-          mobile: record.mobile || "",
-          userID: record.userid || "",
-        };
-      });
 
       if (importedRows.length > MAX_BULK_ROWS) {
         throw new Error(
@@ -857,7 +966,10 @@ function PeopleManager({ role = "student" }) {
         `${importedRows.length} record(s) imported. Review the records before submitting.`
       );
     } catch (err) {
-      setError(err.message || "Unable to read this CSV file.");
+      setError(
+        err.message ||
+        "Unable to read this CSV file."
+      );
     } finally {
       setImporting(false);
 
@@ -867,9 +979,15 @@ function PeopleManager({ role = "student" }) {
     }
   };
 
+  // --------------------------------------------------
+  // BULK VALIDATION
+  // --------------------------------------------------
+
   const validateBulk = () => {
     const rows = bulkRows.filter((row) =>
-      Object.values(row).some((value) => String(value).trim())
+      Object.values(row).some(
+        (value) => String(value).trim()
+      )
     );
 
     if (!rows.length) {
@@ -889,31 +1007,49 @@ function PeopleManager({ role = "student" }) {
     }
 
     if (isStudent) {
-      if (!form.schoolID) return "Select the students' school.";
-      if (!form.courseID) return "Select the students' course.";
-      if (!form.classID) return "Select an existing class.";
+      if (!form.schoolID) {
+        return "Select the students' school.";
+      }
+
+      if (!form.courseID) {
+        return "Select the students' course.";
+      }
+
+      if (!form.classID) {
+        return "Select an existing class.";
+      }
 
       if (classes.length === 0) {
         return "No class is available for this course. Create a class in Academic Management first.";
       }
     }
 
-    if (isLecturer && !form.departmentID) {
-      return "Select a department for these lecturers.";
+    // Lecturers use their primary school.
+    if (isLecturer && !form.schoolID) {
+      return "Select the lecturers' primary school.";
     }
 
     const emails = [];
     const manualIDs = [];
 
     for (let index = 0; index < rows.length; index += 1) {
-      const rowError = validatePerson(rows[index], index);
+      const rowError = validatePerson(
+        rows[index],
+        index
+      );
 
-      if (rowError) return rowError;
+      if (rowError) {
+        return rowError;
+      }
 
-      emails.push(rows[index].email.trim().toLowerCase());
+      emails.push(
+        rows[index].email.trim().toLowerCase()
+      );
 
       if (isLecturer || isAdmin) {
-        manualIDs.push(rows[index].userID.trim().toUpperCase());
+        manualIDs.push(
+          rows[index].userID.trim().toUpperCase()
+        );
       }
     }
 
@@ -921,12 +1057,18 @@ function PeopleManager({ role = "student" }) {
       return "The batch contains duplicate email addresses.";
     }
 
-    if (new Set(manualIDs).size !== manualIDs.length) {
+    if (
+      new Set(manualIDs).size !== manualIDs.length
+    ) {
       return "The batch contains duplicate account IDs.";
     }
 
     return "";
   };
+
+  // --------------------------------------------------
+  // BULK SUBMISSION
+  // --------------------------------------------------
 
   const handleBulkSubmit = async (event) => {
     event.preventDefault();
@@ -942,7 +1084,9 @@ function PeopleManager({ role = "student" }) {
     }
 
     const rows = bulkRows.filter((row) =>
-      Object.values(row).some((value) => String(value).trim())
+      Object.values(row).some(
+        (value) => String(value).trim()
+      )
     );
 
     try {
@@ -951,13 +1095,19 @@ function PeopleManager({ role = "student" }) {
       const payload = {
         role,
         password,
+
         items: rows.map((row) => ({
           fname: row.fname.trim(),
           sname: row.sname.trim(),
           email: row.email.trim().toLowerCase(),
           mobile: row.mobile.trim(),
+
           ...(isLecturer || isAdmin
-            ? { userID: row.userID.trim().toUpperCase() }
+            ? {
+                userID: row.userID
+                  .trim()
+                  .toUpperCase(),
+              }
             : {}),
         })),
       };
@@ -968,60 +1118,98 @@ function PeopleManager({ role = "student" }) {
         payload.classID = form.classID;
       }
 
+      // IMPORTANT:
+      // Bulk lecturer registration sends schoolID.
+      // No departmentID is sent.
       if (isLecturer) {
-        payload.departmentID = form.departmentID;
+        payload.schoolID = form.schoolID;
       }
 
-      const response = await peopleService.bulkCreatePeople(payload);
+      const response =
+        await peopleService.bulkCreatePeople(payload);
 
       setNotice(
-        response.message || "Bulk registration completed successfully."
+        response.message ||
+        "Bulk registration completed successfully."
       );
 
       setCreatedAccount(null);
+
       resetForm();
 
       setPage(1);
+
       await loadPeople();
     } catch (err) {
       setError(
         err.response?.data?.message ||
-          err.response?.data?.error ||
-          "Bulk registration failed."
+        err.response?.data?.error ||
+        "Bulk registration failed."
       );
     } finally {
       setSaving(false);
     }
   };
 
+  // --------------------------------------------------
+  // FILTER OPTIONS
+  // --------------------------------------------------
+
   const courseFilterOptions = useMemo(
     () => courses,
     [courses]
   );
 
+  const populatedRows = bulkRows.filter((row) =>
+    Object.values(row).some(
+      (value) => String(value).trim()
+    )
+  ).length;
+
+  // --------------------------------------------------
+  // RENDER
+  // --------------------------------------------------
+
   return (
     <div className="people-management academic-manager">
+
+      {/* PAGE HEADING */}
+
       <section className="academic-page-heading">
         <div>
-          <span className="academic-eyebrow">PEOPLE MANAGEMENT</span>
+          <span className="academic-eyebrow">
+            PEOPLE MANAGEMENT
+          </span>
+
           <h1>{details.title}</h1>
+
           <p>{details.description}</p>
         </div>
 
         <div className="academic-heading-icon">
           <PageIcon size={25} />
+          <strong>
+                {pagination.total || 0}
+          </strong>
         </div>
       </section>
+
+      {/* ERROR */}
 
       {error && (
         <div className="academic-alert error-alert">
           <span>{error}</span>
 
-          <button type="button" onClick={() => setError("")}>
+          <button
+            type="button"
+            onClick={() => setError("")}
+          >
             <X size={16} />
           </button>
         </div>
       )}
+
+      {/* SUCCESS */}
 
       {notice && (
         <div className="academic-alert success-alert">
@@ -1032,34 +1220,30 @@ function PeopleManager({ role = "student" }) {
 
             {createdAccount?.userID && (
               <div className="people-created-id">
-                Account ID: <strong>{createdAccount.userID}</strong>
+                Account ID:{" "}
+                <strong>{createdAccount.userID}</strong>
               </div>
             )}
           </div>
 
-          <button type="button" onClick={() => setNotice("")}>
+          <button
+            type="button"
+            onClick={() => setNotice("")}
+          >
             <X size={16} />
           </button>
         </div>
       )}
 
+      {/* MAIN TABLE */}
+
       {!formOpen ? (
         <>
           <div className="academic-toolbar">
-            <div className="academic-total">
-              <strong>{pagination.total || 0}</strong>
-              <span>Total matching accounts</span>
-            </div>
-
+            
             <div className="academic-toolbar-actions">
-              <button
-                type="button"
-                className="academic-secondary-button"
-                onClick={() => openCreateForm("bulk")}
-              >
-                <Upload size={16} />
-                Bulk register
-              </button>
+
+             
 
               <button
                 type="button"
@@ -1069,6 +1253,7 @@ function PeopleManager({ role = "student" }) {
                 <UserPlus size={17} />
                 {details.createLabel}
               </button>
+
             </div>
           </div>
 
@@ -1092,8 +1277,13 @@ function PeopleManager({ role = "student" }) {
           />
         </>
       ) : (
+
+        /* REGISTRATION FORM */
+
         <section className="academic-inline-form">
+
           <div className="academic-form-topbar">
+
             <button
               type="button"
               className="academic-back-button"
@@ -1105,6 +1295,7 @@ function PeopleManager({ role = "student" }) {
             </button>
 
             <div className="academic-form-heading">
+
               <span className="academic-eyebrow">
                 PEOPLE MANAGEMENT
               </span>
@@ -1124,14 +1315,20 @@ function PeopleManager({ role = "student" }) {
                     ? "Add records manually or import a CSV spreadsheet."
                     : "Enter the account details below."}
               </p>
+
             </div>
           </div>
 
+          {/* MODE TABS */}
+
           {!isEditing && (
             <div className="academic-mode-tabs">
+
               <button
                 type="button"
-                className={mode === "single" ? "selected" : ""}
+                className={
+                  mode === "single" ? "selected" : ""
+                }
                 onClick={() => {
                   setMode("single");
                   setError("");
@@ -1143,7 +1340,9 @@ function PeopleManager({ role = "student" }) {
 
               <button
                 type="button"
-                className={mode === "bulk" ? "selected" : ""}
+                className={
+                  mode === "bulk" ? "selected" : ""
+                }
                 onClick={() => {
                   setMode("bulk");
                   setError("");
@@ -1152,23 +1351,40 @@ function PeopleManager({ role = "student" }) {
                 <Users size={15} />
                 Bulk registration
               </button>
+
             </div>
           )}
 
           <div className="academic-inline-form-body">
+
+            {/* ========================================
+                SINGLE REGISTRATION
+            ======================================== */}
+
             {mode === "single" || isEditing ? (
+
               <form onSubmit={handleSingleSubmit}>
+
+                {/* PERSONAL INFORMATION */}
+
                 <section className="academic-form-section">
+
                   <div className="academic-form-section-heading">
                     <h3>Personal information</h3>
-                    <p>Enter the person's basic account details.</p>
+
+                    <p>
+                      Enter the person's basic account details.
+                    </p>
                   </div>
 
                   <div className="academic-fields-grid">
+
                     <FloatingField
                       label="First name"
                       value={form.fname}
-                      onChange={(value) => updateForm("fname", value)}
+                      onChange={(value) =>
+                        updateForm("fname", value)
+                      }
                       required
                       disabled={saving}
                     />
@@ -1176,7 +1392,9 @@ function PeopleManager({ role = "student" }) {
                     <FloatingField
                       label="Surname"
                       value={form.sname}
-                      onChange={(value) => updateForm("sname", value)}
+                      onChange={(value) =>
+                        updateForm("sname", value)
+                      }
                       required
                       disabled={saving}
                     />
@@ -1185,7 +1403,9 @@ function PeopleManager({ role = "student" }) {
                       label="Email address"
                       type="email"
                       value={form.email}
-                      onChange={(value) => updateForm("email", value)}
+                      onChange={(value) =>
+                        updateForm("email", value)
+                      }
                       required
                       disabled={saving}
                     />
@@ -1193,22 +1413,30 @@ function PeopleManager({ role = "student" }) {
                     <FloatingField
                       label="Mobile number (optional)"
                       value={form.mobile}
-                      onChange={(value) => updateForm("mobile", value)}
+                      onChange={(value) =>
+                        updateForm("mobile", value)
+                      }
                       disabled={saving}
                     />
+
                   </div>
                 </section>
 
+                {/* STUDENT INFORMATION */}
+
                 {!isEditing && isStudent && (
                   <section className="academic-form-section">
+
                     <div className="academic-form-section-heading">
                       <h3>Student academic placement</h3>
+
                       <p>
                         Select the school, course and existing class.
                       </p>
                     </div>
 
                     <div className="academic-fields-grid">
+
                       <FloatingField
                         label="School"
                         type="select"
@@ -1226,18 +1454,29 @@ function PeopleManager({ role = "student" }) {
                         onChange={handleCourseChange}
                         options={courses}
                         required
-                        disabled={!form.schoolID || loadingOptions || saving}
+                        disabled={
+                          !form.schoolID ||
+                          loadingOptions ||
+                          saving
+                        }
                       />
 
                       <FloatingField
                         label="Existing class"
                         type="select"
                         value={form.classID}
-                        onChange={(value) => updateForm("classID", value)}
+                        onChange={(value) =>
+                          updateForm("classID", value)
+                        }
                         options={classes}
                         required
-                        disabled={!form.courseID || loadingOptions || saving}
+                        disabled={
+                          !form.courseID ||
+                          loadingOptions ||
+                          saving
+                        }
                       />
+
                     </div>
 
                     {!form.schoolID && (
@@ -1246,80 +1485,124 @@ function PeopleManager({ role = "student" }) {
                       </p>
                     )}
 
-                    {form.courseID && classes.length === 0 && !loadingOptions && (
-                      <div className="academic-alert error-alert">
-                        No class is available for this course. Create a class in Academic Management first.
-                      </div>
-                    )}
+                    {form.courseID &&
+                      classes.length === 0 &&
+                      !loadingOptions && (
+                        <div className="academic-alert error-alert">
+                          No class is available for this course.
+                          Create a class in Academic Management first.
+                        </div>
+                      )}
 
                     <div className="academic-form-note">
-                      The student registration number is generated automatically.
-                      The enrolment year is taken from the selected class.
+                      The student registration number is generated
+                      automatically. The enrolment year is taken
+                      from the selected class.
                     </div>
+
                   </section>
                 )}
+
+                {/* LECTURER INFORMATION */}
 
                 {!isEditing && isLecturer && (
                   <section className="academic-form-section">
+
                     <div className="academic-form-section-heading">
                       <h3>Lecturer information</h3>
-                      <p>Provide the lecturer ID and department.</p>
+
+                      <p>
+                        Provide the lecturer ID and select their
+                        primary school.
+                      </p>
                     </div>
 
                     <div className="academic-fields-grid">
+
                       <FloatingField
                         label="Lecturer ID (e.g. LCCI/00086)"
                         value={form.userID}
-                        onChange={(value) => updateForm("userID", value)}
+                        onChange={(value) =>
+                          updateForm("userID", value)
+                        }
                         required
                         disabled={saving}
                       />
 
                       <FloatingField
-                        label="Department"
+                        label="Primary School"
                         type="select"
-                        value={form.departmentID}
-                        onChange={(value) => updateForm("departmentID", value)}
-                        options={departments}
+                        value={form.schoolID}
+                        onChange={handleSchoolChange}
+                        options={schools}
                         required
                         disabled={saving}
                       />
+
                     </div>
+
+                    <div className="academic-form-note">
+                      The lecturer will be registered under the
+                      selected school's ownership.
+                    </div>
+
                   </section>
                 )}
+
+                {/* ADMINISTRATOR INFORMATION */}
 
                 {!isEditing && isAdmin && (
                   <section className="academic-form-section">
+
                     <div className="academic-form-section-heading">
                       <h3>Administrator information</h3>
-                      <p>Provide the administrator's account ID.</p>
+
+                      <p>
+                        Provide the administrator's account ID.
+                      </p>
                     </div>
 
                     <div className="academic-fields-grid">
+
                       <FloatingField
                         label="Administrator ID (e.g. ACCI/00045)"
                         value={form.userID}
-                        onChange={(value) => updateForm("userID", value)}
+                        onChange={(value) =>
+                          updateForm("userID", value)
+                        }
                         required
                         disabled={saving}
                       />
+
                     </div>
+
                   </section>
                 )}
 
+                {/* PASSWORD */}
+
                 {!isEditing && (
                   <section className="academic-form-section">
+
                     <div className="academic-form-section-heading">
                       <h3>Account security</h3>
-                      <p>Set the initial password for this account.</p>
+
+                      <p>
+                        Set the initial password for this account.
+                      </p>
                     </div>
 
                     <div className="academic-fields-grid">
+
                       <FloatingField
                         label="Password"
-                        type={showPassword ? "text" : "password"}
+                        type={
+                          showPassword ? "text" : "password"
+                        }
                         value={form.password}
-                        onChange={(value) => updateForm("password", value)}
+                        onChange={(value) =>
+                          updateForm("password", value)
+                        }
                         required
                         minLength={8}
                         disabled={saving}
@@ -1327,8 +1610,14 @@ function PeopleManager({ role = "student" }) {
                         rightElement={
                           <button
                             type="button"
-                            onClick={() => setShowPassword((value) => !value)}
-                            aria-label={showPassword ? "Hide password" : "Show password"}
+                            onClick={() =>
+                              setShowPassword((value) => !value)
+                            }
+                            aria-label={
+                              showPassword
+                                ? "Hide password"
+                                : "Show password"
+                            }
                           >
                             {showPassword ? (
                               <EyeOff size={17} />
@@ -1344,17 +1633,24 @@ function PeopleManager({ role = "student" }) {
                         type="password"
                         value={form.confirmPassword}
                         onChange={(value) =>
-                          updateForm("confirmPassword", value)
+                          updateForm(
+                            "confirmPassword",
+                            value
+                          )
                         }
                         required
                         disabled={saving}
                         autoComplete="new-password"
                       />
+
                     </div>
                   </section>
                 )}
 
+                {/* SINGLE FORM ACTIONS */}
+
                 <div className="academic-form-actions">
+
                   <button
                     type="button"
                     className="academic-secondary-button"
@@ -1370,7 +1666,10 @@ function PeopleManager({ role = "student" }) {
                     disabled={saving || loadingOptions}
                   >
                     {saving ? (
-                      <RefreshCw size={16} className="people-spin" />
+                      <RefreshCw
+                        size={16}
+                        className="people-spin"
+                      />
                     ) : (
                       <Save size={16} />
                     )}
@@ -1381,31 +1680,53 @@ function PeopleManager({ role = "student" }) {
                         ? "Save changes"
                         : "Register account"}
                   </button>
+
                 </div>
+
               </form>
+
             ) : (
+
+              /* ========================================
+                 BULK REGISTRATION
+              ======================================== */
+
               <form onSubmit={handleBulkSubmit}>
+
+                {/* CSV IMPORT */}
+
                 <section className="academic-form-section">
+
                   <div className="academic-form-section-heading">
                     <h3>Import from CSV</h3>
+
                     <p>
-                      Download the template, fill it in and upload the completed file.
+                      Download the template, fill it in and
+                      upload the completed file.
                     </p>
                   </div>
 
                   <div className="people-csv-panel">
+
                     <div className="people-csv-description">
+
                       <FileSpreadsheet size={27} />
 
                       <div>
-                        <strong>Upload a CSV spreadsheet</strong>
+                        <strong>
+                          Upload a CSV spreadsheet
+                        </strong>
+
                         <p>
-                          A maximum of 100 accounts can be registered in one batch.
+                          A maximum of 100 accounts can be
+                          registered in one batch.
                         </p>
                       </div>
+
                     </div>
 
                     <div className="people-csv-actions">
+
                       <button
                         type="button"
                         className="academic-secondary-button"
@@ -1419,11 +1740,16 @@ function PeopleManager({ role = "student" }) {
                       <button
                         type="button"
                         className="academic-primary-button"
-                        onClick={() => fileInputRef.current?.click()}
+                        onClick={() =>
+                          fileInputRef.current?.click()
+                        }
                         disabled={saving || importing}
                       >
                         <Upload size={15} />
-                        {importing ? "Importing..." : "Choose CSV"}
+
+                        {importing
+                          ? "Importing..."
+                          : "Choose CSV"}
                       </button>
 
                       <input
@@ -1433,6 +1759,7 @@ function PeopleManager({ role = "student" }) {
                         hidden
                         onChange={handleCSVImport}
                       />
+
                     </div>
                   </div>
 
@@ -1442,24 +1769,37 @@ function PeopleManager({ role = "student" }) {
                       {importNotice}
                     </div>
                   )}
+
                 </section>
+
+                {/* BULK ACADEMIC PLACEMENT */}
 
                 {(isStudent || isLecturer) && (
                   <section className="academic-form-section">
+
                     <div className="academic-form-section-heading">
+
                       <h3>
-                        {isStudent ? "Student placement" : "Lecturer department"}
+                        {isStudent
+                          ? "Student placement"
+                          : "Lecturer primary school"}
                       </h3>
+
                       <p>
                         {isStudent
                           ? "These academic details will apply to every student in this batch."
-                          : "This department will apply to every lecturer in this batch."}
+                          : "Select the primary school that will own every lecturer in this batch."}
                       </p>
+
                     </div>
 
                     <div className="academic-fields-grid">
+
+                      {/* STUDENT PLACEMENT */}
+
                       {isStudent && (
                         <>
+
                           <FloatingField
                             label="School"
                             type="select"
@@ -1477,80 +1817,133 @@ function PeopleManager({ role = "student" }) {
                             onChange={handleCourseChange}
                             options={courses}
                             required
-                            disabled={!form.schoolID || loadingOptions || saving}
+                            disabled={
+                              !form.schoolID ||
+                              loadingOptions ||
+                              saving
+                            }
                           />
 
                           <FloatingField
                             label="Existing class"
                             type="select"
                             value={form.classID}
-                            onChange={(value) => updateForm("classID", value)}
+                            onChange={(value) =>
+                              updateForm("classID", value)
+                            }
                             options={classes}
                             required
-                            disabled={!form.courseID || loadingOptions || saving}
+                            disabled={
+                              !form.courseID ||
+                              loadingOptions ||
+                              saving
+                            }
                           />
+
                         </>
                       )}
 
+                      {/* LECTURER SCHOOL */}
+
                       {isLecturer && (
                         <FloatingField
-                          label="Department"
+                          label="Primary School"
                           type="select"
-                          value={form.departmentID}
-                          onChange={(value) => updateForm("departmentID", value)}
-                          options={departments}
+                          value={form.schoolID}
+                          onChange={handleSchoolChange}
+                          options={schools}
                           required
                           disabled={saving}
                         />
                       )}
+
                     </div>
+
+                    {isLecturer && (
+                      <div className="academic-form-note">
+                        All lecturers in this batch will be
+                        assigned to the selected primary school.
+                      </div>
+                    )}
+
                   </section>
                 )}
 
+                {/* BULK PEOPLE */}
+
                 <section className="academic-form-section">
+
                   <div className="academic-form-section-heading">
+
                     <h3>People in this batch</h3>
+
                     <p>
-                      Add records manually or review records imported from CSV.
+                      Add records manually or review records
+                      imported from CSV.
                     </p>
+
                   </div>
 
                   <div className="people-bulk-toolbar">
-                    <span>{bulkRows.length} row(s)</span>
+
+                    <span>
+                      {bulkRows.length} row(s)
+                    </span>
 
                     <button
                       type="button"
                       className="academic-secondary-button"
                       onClick={addBulkRow}
-                      disabled={saving || bulkRows.length >= MAX_BULK_ROWS}
+                      disabled={
+                        saving ||
+                        bulkRows.length >= MAX_BULK_ROWS
+                      }
                     >
                       <Plus size={15} />
                       Add person
                     </button>
+
                   </div>
 
                   <div className="people-bulk-records">
+
                     {bulkRows.map((row, index) => (
-                      <div className="people-bulk-record" key={index}>
+
+                      <div
+                        className="people-bulk-record"
+                        key={index}
+                      >
+
                         <div className="people-bulk-record-heading">
-                          <strong>Person {index + 1}</strong>
+
+                          <strong>
+                            Person {index + 1}
+                          </strong>
 
                           <button
                             type="button"
                             onClick={() => removeBulkRow(index)}
                             disabled={saving}
-                            aria-label={`Remove person ${index + 1}`}
+                            aria-label={
+                              `Remove person ${index + 1}`
+                            }
                           >
                             <Trash2 size={15} />
                           </button>
+
                         </div>
 
                         <div className="academic-fields-grid">
+
                           <FloatingField
                             label="First name"
                             value={row.fname}
                             onChange={(value) =>
-                              updateBulkRow(index, "fname", value)
+                              updateBulkRow(
+                                index,
+                                "fname",
+                                value
+                              )
                             }
                             required
                             disabled={saving}
@@ -1560,7 +1953,11 @@ function PeopleManager({ role = "student" }) {
                             label="Surname"
                             value={row.sname}
                             onChange={(value) =>
-                              updateBulkRow(index, "sname", value)
+                              updateBulkRow(
+                                index,
+                                "sname",
+                                value
+                              )
                             }
                             required
                             disabled={saving}
@@ -1571,7 +1968,11 @@ function PeopleManager({ role = "student" }) {
                             type="email"
                             value={row.email}
                             onChange={(value) =>
-                              updateBulkRow(index, "email", value)
+                              updateBulkRow(
+                                index,
+                                "email",
+                                value
+                              )
                             }
                             required
                             disabled={saving}
@@ -1581,7 +1982,11 @@ function PeopleManager({ role = "student" }) {
                             label="Mobile number (optional)"
                             value={row.mobile}
                             onChange={(value) =>
-                              updateBulkRow(index, "mobile", value)
+                              updateBulkRow(
+                                index,
+                                "mobile",
+                                value
+                              )
                             }
                             disabled={saving}
                           />
@@ -1595,27 +2000,43 @@ function PeopleManager({ role = "student" }) {
                               }
                               value={row.userID}
                               onChange={(value) =>
-                                updateBulkRow(index, "userID", value)
+                                updateBulkRow(
+                                  index,
+                                  "userID",
+                                  value
+                                )
                               }
                               required
                               disabled={saving}
                             />
                           )}
+
                         </div>
                       </div>
+
                     ))}
+
                   </div>
+
                 </section>
 
+                {/* SHARED PASSWORD */}
+
                 <section className="academic-form-section">
+
                   <div className="academic-form-section-heading">
+
                     <h3>Shared account password</h3>
+
                     <p>
-                      Every account in this batch will receive this initial password.
+                      Every account in this batch will receive
+                      this initial password.
                     </p>
+
                   </div>
 
                   <div className="academic-fields-grid">
+
                     <FloatingField
                       label="Initial password"
                       type="password"
@@ -1634,10 +2055,15 @@ function PeopleManager({ role = "student" }) {
                       required
                       disabled={saving}
                     />
+
                   </div>
+
                 </section>
 
+                {/* BULK ACTIONS */}
+
                 <div className="academic-form-actions">
+
                   <button
                     type="button"
                     className="academic-secondary-button"
@@ -1650,28 +2076,35 @@ function PeopleManager({ role = "student" }) {
                   <button
                     type="submit"
                     className="academic-primary-button"
-                    disabled={saving || importing || loadingOptions}
+                    disabled={
+                      saving ||
+                      importing ||
+                      loadingOptions
+                    }
                   >
                     {saving ? (
-                      <RefreshCw size={16} className="people-spin" />
+                      <RefreshCw
+                        size={16}
+                        className="people-spin"
+                      />
                     ) : (
                       <Users size={16} />
                     )}
 
                     {saving
                       ? "Registering..."
-                      : `Register ${bulkRows.filter((row) =>
-                          Object.values(row).some((value) =>
-                            String(value).trim()
-                          )
-                        ).length} people`}
+                      : `Register ${populatedRows} people`}
                   </button>
+
                 </div>
+
               </form>
             )}
+
           </div>
         </section>
       )}
+
     </div>
   );
 }
