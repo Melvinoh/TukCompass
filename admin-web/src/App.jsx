@@ -44,7 +44,8 @@ import Classes from "./pages/Classes/Classes";
 import Units from "./pages/Units/Units";
 import CourseCurriculum from "./pages/CourseCurriculum/CourseCurriculum";
 import Timetable from "./pages/Timetable/Timetable";
-import PeopleRegistration from "./pages/PeopleRegistration/PeopleRegistration";
+
+import PeopleManager from "./components/PeopleManager/PeopleManager";
 import AcademicSettings from "./pages/Settings/Settings";
 
 import Clubs from "./pages/Clubs/Clubs";
@@ -242,13 +243,13 @@ function DashboardLayout() {
                 return <Timetable />;
 
             case "Students":
-                return <PeopleRegistration role="student" />;
-
+                return <PeopleManager role="student" />;
+            
             case "Lecturers":
-                return <PeopleRegistration role="lecturer" />;
-
+                return <PeopleManager role="lecturer" />;
+            
             case "Administrators":
-                return <PeopleRegistration role="admin" />;
+                return <PeopleManager role="admin" />;
 
             case "Clubs":
                 return <Clubs />;
