@@ -1,4 +1,5 @@
 import FloatingField from "../FloatingField/FloatingField";
+import "./Filter.css";
 
 function FilterSelect({
   label,
@@ -10,7 +11,7 @@ function FilterSelect({
   className = "",
 }) {
   const normalizedOptions = options.map((option) => ({
-    value: option.value ?? option.id ?? "",
+    value: String(option.value ?? option.id ?? ""),
     label: option.label ?? option.name ?? "",
   }));
 
@@ -19,10 +20,11 @@ function FilterSelect({
       <FloatingField
         label={label}
         type="select"
-        value={value ?? ""}
+        value={String(value ?? "")}
         onChange={onChange}
         options={normalizedOptions}
         disabled={disabled}
+        placeholder={placeholder}
       />
     </div>
   );

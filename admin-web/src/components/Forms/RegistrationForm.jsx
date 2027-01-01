@@ -1,14 +1,14 @@
 import {
   ArrowLeft,
+  Download,
   FileImage,
+  FileSpreadsheet,
   FileText,
   Plus,
+  Save,
   Trash2,
   Upload,
   X,
-  Download,
-  FileSpreadsheet,
-  Save,
 } from "lucide-react";
 
 import FloatingField from "../FloatingField/FloatingField";
@@ -41,10 +41,10 @@ function RegistrationForm({
   onFileChange,
   onRemoveFile,
 
+  csvFile = null,
   onCsvFileChange,
   onDownloadTemplate,
   onImportCsv,
-  csvFile = null,
   csvDescription,
 
   onBack,
@@ -55,42 +55,20 @@ function RegistrationForm({
   description,
   eyebrow = "MANAGEMENT",
   backLabel = "Back",
-
   submitLabel,
   cancelLabel = "Cancel",
+
   saving = false,
   importing = false,
   disabled = false,
 
+  notice,
+  error,
+
   className = "",
 }) {
   const activeVariant = mode || variant;
-
-  const getSections = (type) => {
-    if (type === "bulk") {
-      return (
-        config.bulkSections ||
-        config.bulk?.sections ||
-        config.sections ||
-        []
-      );
-    }
-
-    if (type === "edit") {
-      return (
-        config.editSections ||
-        config.sections ||
-        []
-      );
-    }
-
-    return (
-      config.sections ||
-      (config.fields
-        ? [{ key: "details", fields: config.fields }]
-        : [])
-    );
-  };
+  const isDisabled = disabled || saving || importing;
 
   const getFields = (type) => {
     if (type === "bulk") {
@@ -102,7 +80,46 @@ function RegistrationForm({
       );
     }
 
+    if (type === "edit") {
+      return (
+        config.editFields ||
+        config.edit?.fields ||
+        config.fields ||
+        []
+      );
+    }
+
     return config.fields || [];
+  };
+
+  const getSections = (type) => {
+    if (type === "bulk") {
+      return (
+        config.bulkSections ||
+        config.bulk?.sections ||
+        (getFields("bulk").length
+          ? [{ key: "bulk-details", fields: getFields("bulk") }]
+          : [])
+      );
+    }
+
+    if (type === "edit") {
+      return (
+        config.editSections ||
+        config.edit?.sections ||
+        config.sections ||
+        (getFields("edit").length
+          ? [{ key: "edit-details", fields: getFields("edit") }]
+          : [])
+      );
+    }
+
+    return (
+      config.sections ||
+      (getFields("single").length
+        ? [{ key: "details", fields: getFields("single") }]
+        : [])
+    );
   };
 
   const getOptions = (field) => {
@@ -114,7 +131,7 @@ function RegistrationForm({
   };
 
   const isFieldDisabled = (field) => {
-    if (disabled || field.disabled) return true;
+    if (isDisabled || field.disabled) return true;
 
     if (
       field.disabledWhen &&
@@ -123,7 +140,27 @@ function RegistrationForm({
       return true;
     }
 
+    if (
+      typeof field.disabledWhen === "function" &&
+      field.disabledWhen(fieldStates, values)
+    ) {
+      return true;
+    }
+
     return false;
+  };
+
+  const makeEmptyRow = () => {
+    if (config.emptyBulkRow) {
+      return { ...config.emptyBulkRow };
+    }
+
+    return Object.fromEntries(
+      getFields("bulk").map((field) => [
+        field.key,
+        field.defaultValue ?? "",
+      ])
+    );
   };
 
   const updateRow = (index, key, value) => {
@@ -137,59 +174,36 @@ function RegistrationForm({
   };
 
   const addRow = () => {
-    if (rows.length >= maxRows) return;
+    if (rows.length >= maxRows || isDisabled) return;
 
-    const emptyRow =
-      config.emptyBulkRow ||
-      Object.fromEntries(
-        getFields("bulk").map((field) => [
-          field.key,
-          field.defaultValue ?? "",
-        ])
-      );
-
-    onRowsChange?.([...rows, { ...emptyRow }]);
+    onRowsChange?.([...rows, makeEmptyRow()]);
   };
 
   const removeRow = (index) => {
-    if (rows.length <= 1) {
-      const emptyRow =
-        config.emptyBulkRow ||
-        Object.fromEntries(
-          getFields("bulk").map((field) => [
-            field.key,
-            field.defaultValue ?? "",
-          ])
-        );
+    if (isDisabled) return;
 
-      onRowsChange?.([{ ...emptyRow }]);
-      return;
-    }
+    const nextRows = rows.filter(
+      (_, rowIndex) => rowIndex !== index
+    );
 
     onRowsChange?.(
-      rows.filter((_, rowIndex) => rowIndex !== index)
+      nextRows.length ? nextRows : [makeEmptyRow()]
     );
   };
 
-  const renderUpload = (field, currentFiles = files, currentPreviews = previews, fileChange = onFileChange, removeFile = onRemoveFile) => {
+  const renderUpload = (
+    field,
+    currentFiles,
+    currentPreviews,
+    fileChange,
+    removeFile
+  ) => {
     const fileKey = field.uploadKey || field.key;
     const selectedFile = currentFiles[fileKey] || null;
     const preview = currentPreviews[fileKey] || "";
 
-    const handleChange = (event) => {
-      const selected = event.target.files?.[0];
-
-      if (!selected) return;
-
-      fileChange?.(fileKey, selected);
-      event.target.value = "";
-    };
-
     return (
-      <div
-        className="shared-upload-field"
-        key={field.key}
-      >
+      <div className="shared-upload-field" key={field.key}>
         <div className="shared-upload-heading">
           <span>{field.label}</span>
           {field.required && (
@@ -205,7 +219,7 @@ function RegistrationForm({
               <button
                 type="button"
                 onClick={() => removeFile(fileKey)}
-                disabled={disabled}
+                disabled={isDisabled}
                 aria-label={`Remove ${field.label}`}
               >
                 <X size={15} />
@@ -222,8 +236,12 @@ function RegistrationForm({
           <input
             type="file"
             accept={field.accept || "*/*"}
-            onChange={handleChange}
             disabled={isFieldDisabled(field)}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) fileChange?.(fileKey, file);
+              event.target.value = "";
+            }}
           />
 
           <span className="shared-upload-icon">
@@ -257,7 +275,7 @@ function RegistrationForm({
               <button
                 type="button"
                 onClick={() => removeFile(fileKey)}
-                disabled={disabled}
+                disabled={isDisabled}
                 aria-label={`Remove ${selectedFile.name}`}
               >
                 <X size={15} />
@@ -277,8 +295,8 @@ function RegistrationForm({
 
   const renderField = (
     field,
-    currentValues = values,
-    changeHandler = onChange,
+    currentValues,
+    changeHandler,
     currentFiles = files,
     currentPreviews = previews,
     fileChange = onFileChange,
@@ -404,7 +422,15 @@ function RegistrationForm({
     );
   };
 
-  const renderSections = (type, currentValues, changeHandler) => {
+  const renderSections = (
+    type,
+    currentValues,
+    changeHandler,
+    currentFiles = files,
+    currentPreviews = previews,
+    fileChange = onFileChange,
+    removeFile = onRemoveFile
+  ) => {
     const sections = getSections(type);
 
     return (
@@ -426,7 +452,11 @@ function RegistrationForm({
                 renderField(
                   field,
                   currentValues,
-                  changeHandler
+                  changeHandler,
+                  currentFiles,
+                  currentPreviews,
+                  fileChange,
+                  removeFile
                 )
               )}
             </div>
@@ -440,83 +470,92 @@ function RegistrationForm({
     );
   };
 
-  const renderSingleForm = () => (
-    <>
-      {renderSections(
-        activeVariant === "edit" ? "edit" : "single",
-        values,
-        onChange
+  const renderBulkForm = () => (
+    <div className="shared-bulk-content">
+      {config.bulkSharedSections?.length > 0 && (
+        <div className="shared-bulk-shared-fields">
+          {config.bulkSharedSections.map((section) => (
+            <section
+              className="shared-form-section"
+              key={section.key}
+            >
+              {(section.title || section.description) && (
+                <div className="shared-form-section-heading">
+                  {section.title && <h3>{section.title}</h3>}
+                  {section.description && <p>{section.description}</p>}
+                </div>
+              )}
+
+              <div className="shared-form-fields">
+                {(section.fields || []).map((field) =>
+                  renderField(field, values, onChange)
+                )}
+              </div>
+
+              {section.note && (
+                <p className="shared-form-note">{section.note}</p>
+              )}
+            </section>
+          ))}
+        </div>
       )}
-    </>
-  );
 
-  const renderBulkForm = () => {
-    const fields = getFields("bulk");
-
-    return (
-      <div className="shared-bulk-content">
-        <div className="shared-bulk-heading">
-          <div>
-            <h3>{config.bulkTitle || "Bulk registration"}</h3>
-            <p>
-              {config.bulkDescription ||
-                "Add multiple records in one submission."}
-            </p>
-          </div>
-
-          <span className="shared-bulk-count">
-            {rows.length} / {maxRows}
-          </span>
+      <div className="shared-bulk-heading">
+        <div>
+          <h3>{config.bulkTitle || "Bulk registration"}</h3>
+          <p>
+            {config.bulkDescription ||
+              "Add multiple records in one submission."}
+          </p>
         </div>
 
-        {rows.map((row, index) => (
-          <section
-            className="shared-bulk-row"
-            key={row._rowID || index}
-          >
-            <div className="shared-bulk-row-heading">
-              <strong>Record {index + 1}</strong>
-
-              <button
-                type="button"
-                onClick={() => removeRow(index)}
-                disabled={disabled || importing || saving}
-                aria-label={`Remove record ${index + 1}`}
-              >
-                <Trash2 size={15} />
-                Remove
-              </button>
-            </div>
-
-            <div className="shared-form-fields">
-              {fields.map((field) =>
-                renderField(
-                  field,
-                  row,
-                  (key, value) => updateRow(index, key, value)
-                )
-              )}
-            </div>
-          </section>
-        ))}
-
-        <button
-          type="button"
-          className="shared-bulk-add"
-          onClick={addRow}
-          disabled={
-            disabled ||
-            saving ||
-            importing ||
-            rows.length >= maxRows
-          }
-        >
-          <Plus size={16} />
-          Add another record
-        </button>
+        <span className="shared-bulk-count">
+          {rows.length} / {maxRows}
+        </span>
       </div>
-    );
-  };
+
+      {rows.map((row, index) => (
+        <section
+          className="shared-bulk-row"
+          key={row._rowID || index}
+        >
+          <div className="shared-bulk-row-heading">
+            <strong>Record {index + 1}</strong>
+
+            <button
+              type="button"
+              onClick={() => removeRow(index)}
+              disabled={isDisabled}
+              aria-label={`Remove record ${index + 1}`}
+            >
+              <Trash2 size={15} />
+              Remove
+            </button>
+          </div>
+
+          <div className="shared-form-fields">
+            {getFields("bulk").map((field) =>
+              renderField(
+                field,
+                row,
+                (key, value) => updateRow(index, key, value)
+              )
+            )}
+          </div>
+        </section>
+      ))}
+
+      <button
+        type="button"
+        className="shared-bulk-add"
+        onClick={addRow}
+        disabled={isDisabled || rows.length >= maxRows}
+      >
+        <Plus size={16} />
+        Add another record
+      </button>
+    </div>
+  );
 
   const renderCsvForm = () => (
     <div className="shared-csv-content">
@@ -539,12 +578,12 @@ function RegistrationForm({
         <input
           type="file"
           accept={config.csv?.accept || ".csv,text/csv"}
+          disabled={isDisabled}
           onChange={(event) => {
             const file = event.target.files?.[0];
             if (file) onCsvFileChange?.(file);
             event.target.value = "";
           }}
-          disabled={disabled || importing || saving}
         />
 
         <span className="shared-upload-icon">
@@ -552,14 +591,8 @@ function RegistrationForm({
         </span>
 
         <span className="shared-upload-copy">
-          <strong>
-            {csvFile?.name || "Choose CSV file"}
-          </strong>
-          <small>
-            {csvFile
-              ? "File selected"
-              : "CSV files only"}
-          </small>
+          <strong>{csvFile?.name || "Choose CSV file"}</strong>
+          <small>{csvFile ? "File selected" : "CSV files only"}</small>
         </span>
       </label>
 
@@ -569,7 +602,7 @@ function RegistrationForm({
             type="button"
             className="shared-secondary-action"
             onClick={onDownloadTemplate}
-            disabled={disabled || importing || saving}
+            disabled={isDisabled}
           >
             <Download size={16} />
             Download template
@@ -581,12 +614,7 @@ function RegistrationForm({
             type="button"
             className="shared-primary-action"
             onClick={onImportCsv}
-            disabled={
-              disabled ||
-              importing ||
-              saving ||
-              !csvFile
-            }
+            disabled={isDisabled || !csvFile}
           >
             <Upload size={16} />
             {importing ? "Importing..." : "Import CSV"}
@@ -616,7 +644,7 @@ function RegistrationForm({
           type="button"
           className="shared-form-back"
           onClick={onBack}
-          disabled={disabled || saving || importing}
+          disabled={isDisabled}
         >
           <ArrowLeft size={17} />
           {backLabel}
@@ -635,13 +663,27 @@ function RegistrationForm({
             <button
               key={option.value}
               type="button"
-              className={activeVariant === option.value ? "selected" : ""}
+              className={
+                activeVariant === option.value ? "selected" : ""
+              }
               onClick={() => onModeChange?.(option.value)}
-              disabled={disabled || saving || importing}
+              disabled={isDisabled}
             >
               {option.label}
             </button>
           ))}
+        </div>
+      )}
+
+      {error && (
+        <div className="shared-form-alert error-alert" role="alert">
+          {error}
+        </div>
+      )}
+
+      {notice && (
+        <div className="shared-form-alert success-alert" role="status">
+          {notice}
         </div>
       )}
 
@@ -650,7 +692,11 @@ function RegistrationForm({
           ? renderBulkForm()
           : activeVariant === "csv"
             ? renderCsvForm()
-            : renderSingleForm()}
+            : renderSections(
+                activeVariant === "edit" ? "edit" : "single",
+                values,
+                onChange
+              )}
       </div>
 
       {activeVariant !== "csv" && (
@@ -660,7 +706,7 @@ function RegistrationForm({
               type="button"
               className="shared-secondary-action"
               onClick={onCancel}
-              disabled={disabled || saving || importing}
+              disabled={isDisabled}
             >
               {cancelLabel}
             </button>
@@ -670,7 +716,7 @@ function RegistrationForm({
             <button
               type="submit"
               className="shared-primary-action"
-              disabled={disabled || saving || importing}
+              disabled={isDisabled}
             >
               <Save size={16} />
               {saving ? "Saving..." : resolvedSubmitLabel}
@@ -684,10 +730,7 @@ function RegistrationForm({
   return (
     <section className={`shared-form-card ${className}`}>
       {onSubmit && activeVariant !== "csv" ? (
-        <form
-          onSubmit={onSubmit}
-          encType="multipart/form-data"
-        >
+        <form onSubmit={onSubmit} encType="multipart/form-data">
           {content}
         </form>
       ) : (

@@ -4,6 +4,18 @@ const audienceOptions = [
   { value: "lecturers", label: "Lecturers" },
 ];
 
+const eventActionsColumn = {
+  key: "actions",
+  label: "Actions",
+  renderKey: "actions",
+};
+
+const announcementActionsColumn = {
+  key: "actions",
+  label: "Actions",
+  renderKey: "actions",
+};
+
 export const eventConfig = {
   kind: "event",
   singular: "Event",
@@ -71,6 +83,7 @@ export const eventConfig = {
           label: "Event description",
           type: "textarea",
           rows: 5,
+          fullWidth: true,
         },
       ],
     },
@@ -86,6 +99,7 @@ export const eventConfig = {
           type: "file",
           accept: "image/*,.pdf,.doc,.docx",
           uploadKey: "image",
+          preview: true,
         },
       ],
     },
@@ -133,6 +147,7 @@ export const eventConfig = {
       label: "Event description",
       type: "textarea",
       rows: 5,
+      fullWidth: true,
     },
   ],
 
@@ -144,6 +159,15 @@ export const eventConfig = {
 
   attachmentLabel: "Event poster or attachment",
   attachmentAccept: "image/*,.pdf,.doc,.docx",
+
+  tableColumns: [
+    { key: "title", label: "Event" },
+    { key: "date", label: "Date" },
+    { key: "time", label: "Time" },
+    { key: "location", label: "Location" },
+    { key: "targetGroup", label: "Audience" },
+    eventActionsColumn,
+  ],
 };
 
 export const announcementConfig = {
@@ -206,6 +230,7 @@ export const announcementConfig = {
           type: "textarea",
           required: true,
           rows: 6,
+          fullWidth: true,
         },
       ],
     },
@@ -221,6 +246,7 @@ export const announcementConfig = {
           type: "file",
           accept: "image/*,.pdf,.doc,.docx",
           uploadKey: "file",
+          preview: true,
         },
       ],
     },
@@ -252,6 +278,7 @@ export const announcementConfig = {
       type: "textarea",
       required: true,
       rows: 6,
+      fullWidth: true,
     },
   ],
 
@@ -263,4 +290,12 @@ export const announcementConfig = {
 
   attachmentLabel: "Announcement attachment",
   attachmentAccept: "image/*,.pdf,.doc,.docx",
+
+  tableColumns: [
+    { key: "title", label: "Announcement" },
+    { key: "targetGroup", label: "Audience" },
+    { key: "schoolName", label: "School" },
+    { key: "createdAt", label: "Published" },
+    announcementActionsColumn,
+  ],
 };

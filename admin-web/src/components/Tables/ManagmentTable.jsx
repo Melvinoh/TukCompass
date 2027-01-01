@@ -13,6 +13,7 @@ function ManagementTable({
   description = "Search and manage records.",
   records = [],
   columns = [],
+  cellRenderers = {},
   loading = false,
   search = "",
   onSearchChange,
@@ -52,28 +53,40 @@ function ManagementTable({
       return rowKey(record, index);
     }
 
-    return (
-      record?.[rowKey] ??
-      record?.id ??
-      index
-    );
+    return record?.[rowKey] ?? record?.id ?? index;
   };
 
-  const hasToolbar =
-    showSearch ||
-    (showRefresh && onRefresh);
+  const renderCell = (column, record, index) => {
+    const renderer = column.renderKey
+      ? cellRenderers[column.renderKey]
+      : null;
+
+    if (renderer) {
+      return renderer(record, index);
+    }
+
+    // Temporary compatibility for any module not yet migrated.
+    if (typeof column.render === "function") {
+      return column.render(record, index);
+    }
+
+    const value = column.key
+      ? record?.[column.key]
+      : null;
+
+    return value === undefined || value === null || value === ""
+      ? "—"
+      : value;
+  };
+
+  const hasToolbar = showSearch || (showRefresh && onRefresh);
 
   return (
-    <section
-      className={`management-table-card ${className}`}
-    >
+    <section className={`management-table-card ${className}`}>
       <div className="management-table-heading">
         <div className="management-table-heading-copy">
           <h2>{title}</h2>
-
-          {description && (
-            <p>{description}</p>
-          )}
+          {description && <p>{description}</p>}
         </div>
 
         {actions && (
@@ -102,9 +115,7 @@ function ManagementTable({
               {search && (
                 <button
                   type="button"
-                  onClick={() =>
-                    onSearchChange?.("")
-                  }
+                  onClick={() => onSearchChange?.("")}
                   aria-label="Clear search"
                 >
                   <X size={15} />
@@ -125,9 +136,7 @@ function ManagementTable({
               <RefreshCw
                 size={16}
                 className={
-                  loading
-                    ? "management-table-spin"
-                    : ""
+                  loading ? "management-table-spin" : ""
                 }
               />
             </button>
@@ -147,13 +156,11 @@ function ManagementTable({
             size={19}
             className="management-table-spin"
           />
-
           <span>Loading records...</span>
         </div>
       ) : records.length === 0 ? (
         <div className="management-table-empty">
           <strong>{emptyTitle}</strong>
-
           <span>{emptyMessage}</span>
         </div>
       ) : (
@@ -163,7 +170,7 @@ function ManagementTable({
               <tr>
                 {columns.map((column) => (
                   <th
-                    key={column.key}
+                    key={column.key || column.renderKey}
                     className={column.className || ""}
                     style={
                       column.width
@@ -182,14 +189,10 @@ function ManagementTable({
                 <tr key={getRowKey(record, index)}>
                   {columns.map((column) => (
                     <td
-                      key={column.key}
-                      className={
-                        column.cellClassName || ""
-                      }
+                      key={column.key || column.renderKey}
+                      className={column.cellClassName || ""}
                     >
-                      {column.render
-                        ? column.render(record, index)
-                        : record[column.key] ?? "—"}
+                      {renderCell(column, record, index)}
                     </td>
                   ))}
                 </tr>
@@ -211,38 +214,28 @@ function ManagementTable({
             <button
               type="button"
               onClick={() =>
-                onPageChange?.(
-                  Math.max(1, currentPage - 1)
-                )
+                onPageChange?.(Math.max(1, currentPage - 1))
               }
-              disabled={
-                loading ||
-                currentPage <= 1
-              }
+              disabled={loading || currentPage <= 1}
               aria-label="Previous page"
             >
               <ChevronLeft size={16} />
             </button>
 
             <span>
-              Page{" "}
-              {total === 0 ? 0 : currentPage}{" "}
-              of {total === 0 ? 0 : safeTotalPages}
+              Page {total === 0 ? 0 : currentPage} of{" "}
+              {total === 0 ? 0 : safeTotalPages}
             </span>
 
             <button
               type="button"
               onClick={() =>
                 onPageChange?.(
-                  Math.min(
-                    safeTotalPages,
-                    currentPage + 1
-                  )
+                  Math.min(safeTotalPages, currentPage + 1)
                 )
               }
               disabled={
-                loading ||
-                currentPage >= safeTotalPages
+                loading || currentPage >= safeTotalPages
               }
               aria-label="Next page"
             >

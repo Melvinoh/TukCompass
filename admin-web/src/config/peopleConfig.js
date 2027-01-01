@@ -160,21 +160,14 @@ const makeSections = (role) => {
   return sections;
 };
 
-const makeEditSections = (role) => {
-  const sections = [
-    {
-      key: "personal",
-      title: "Personal information",
-      description: "Update the account's personal details.",
-      fields: personalFields,
-    },
-  ];
-
-  // Account IDs and academic ownership are not edited here.
-  // This preserves the existing edit behaviour.
-
-  return sections;
-};
+const makeEditSections = () => [
+  {
+    key: "personal",
+    title: "Personal information",
+    description: "Update the account's personal details.",
+    fields: personalFields,
+  },
+];
 
 const makeRoleConfig = ({
   title,
@@ -184,19 +177,14 @@ const makeRoleConfig = ({
   bulkLabel,
   role,
 }) => ({
+  role,
   title,
   singular,
   description,
   createLabel,
   bulkLabel,
-
   sections: makeSections(role),
-  editSections: makeEditSections(role),
-
-  // Bulk registration has its own dynamic rows and CSV workflow.
-  // Its controls remain in PeopleManager while the shared form
-  // provides the outer layout.
-  bulkSections: [],
+  editSections: makeEditSections(),
 });
 
 export const peopleConfig = {
@@ -284,19 +272,27 @@ export const peopleConfig = {
     },
 
     student: {
-      school: {
+      primary: {
         key: "schoolID",
         label: "Filter by school",
         type: "select",
         optionsKey: "schools",
       },
-
-      course: {
+      secondary: {
         key: "courseID",
         label: "Filter by course",
         type: "chips",
         optionsKey: "courses",
         allLabel: "All courses",
+      },
+    },
+
+    lecturer: {
+      primary: {
+        key: "schoolID",
+        label: "Filter by primary school",
+        type: "select",
+        optionsKey: "schools",
       },
     },
   },

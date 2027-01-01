@@ -1,389 +1,346 @@
+const facultyLookup = {
+  key: "faculties",
+  endpoint: "/faculty",
+  valueKey: "facultyID",
+  labelKey: "facultyName",
+};
+
+const schoolLookup = {
+  key: "schools",
+  endpoint: "/school",
+  valueKey: "schoolID",
+  labelKey: "schoolName",
+  parentKey: "facultyID",
+};
+
+const departmentLookup = {
+  key: "departments",
+  endpoint: "/department",
+  valueKey: "departmentID",
+  labelKey: "departmentName",
+  parentKey: "schoolID",
+};
+
+const courseLookup = {
+  key: "courses",
+  endpoint: "/course",
+  valueKey: "courseID",
+  labelKey: "courseName",
+  parentKey: "departmentID",
+};
+
+const actionColumn = {
+  key: "actions",
+  label: "Actions",
+  renderKey: "actions",
+  cellClassName: "management-table-actions-cell",
+};
+
 export const facultyConfig = {
-    singular: "Faculty",
-    plural: "Faculties",
-    description: "Create and manage your institution's faculties.",
-    endpoint: "/faculty",
-    createPath: "/addFaculty",
-    idKey: "facultyID",
-    nameKey: "facultyName",
+  singular: "Faculty",
+  plural: "Faculties",
+  description: "Create and manage your institution's faculties.",
+  endpoint: "/faculty",
+  createPath: "/addFaculty",
+  idKey: "facultyID",
+  nameKey: "facultyName",
 
-    fields: [
-        {
-            key: "facultyID",
-            label: "Faculty ID",
-            required: true
-        },
-        {
-            key: "facultyName",
-            label: "Faculty name",
-            required: true
-        },
-        {
-            key: "registrationPrefix",
-            label: "Registration prefix",
-            required: true,
-            placeholder: "e.g. E or S"
-        },
-        {
-            key: "deanID",
-            label: "Dean user ID (optional)"
-        }
-    ],
+  fields: [
+    { key: "facultyID", label: "Faculty ID", required: true },
+    { key: "facultyName", label: "Faculty name", required: true },
+    {
+      key: "registrationPrefix",
+      label: "Registration prefix",
+      required: true,
+      placeholder: "e.g. E or S",
+    },
+    {
+      key: "deanID",
+      label: "Dean user ID (optional)",
+    },
+  ],
 
-    tableColumns: [
-        {
-            key: "facultyID",
-            label: "Faculty ID"
-        },
-        {
-            key: "facultyName",
-            label: "Faculty name"
-        },
-        {
-            key: "registrationPrefix",
-            label: "Registration prefix"
-        },
-        {
-            key: "deanID",
-            label: "Dean ID"
-        }
-    ]
+  tableColumns: [
+    { key: "facultyID", label: "Faculty ID" },
+    { key: "facultyName", label: "Faculty name" },
+    { key: "registrationPrefix", label: "Registration prefix" },
+    { key: "deanID", label: "Dean ID" },
+    actionColumn,
+  ],
 };
 
 export const schoolConfig = {
-    singular: "School",
-    plural: "Schools",
-    description: "Organise schools under their respective faculties.",
-    endpoint: "/school",
-    createPath: "/addSchool",
-    idKey: "schoolID",
-    nameKey: "schoolName",
+  singular: "School",
+  plural: "Schools",
+  description: "Organise schools under their respective faculties.",
+  endpoint: "/school",
+  createPath: "/addSchool",
+  idKey: "schoolID",
+  nameKey: "schoolName",
 
-    filters: {
-        type: "faculty-chips",
-        facultyLookupKey: "faculties",
-        param: "facultyID"
+  filters: {
+    primary: {
+      key: "facultyID",
+      label: "Filter by faculty",
+      type: "select",
+      optionsKey: "faculties",
+      param: "facultyID",
     },
+  },
 
-    lookups: [
-        {
-            key: "faculties",
-            endpoint: "/faculty",
-            valueKey: "facultyID",
-            labelKey: "facultyName"
-        }
-    ],
+  lookups: [facultyLookup],
 
-    fields: [
-        {
-            key: "schoolID",
-            label: "School ID",
-            required: true
-        },
-        {
-            key: "schoolName",
-            label: "School name",
-            required: true
-        },
-        {
-            key: "facultyID",
-            label: "Parent faculty",
-            type: "select",
-            optionsKey: "faculties",
-            required: true
-        },
-        {
-            key: "registrationPrefix",
-            label: "Registration prefix",
-            required: true,
-            placeholder: "e.g. C"
-        },
-        {
-            key: "schoolHeadID",
-            label: "School head user ID (optional)"
-        }
-    ],
+  fields: [
+    { key: "schoolID", label: "School ID", required: true },
+    { key: "schoolName", label: "School name", required: true },
+    {
+      key: "facultyID",
+      label: "Parent faculty",
+      type: "select",
+      optionsKey: "faculties",
+      required: true,
+    },
+    {
+      key: "registrationPrefix",
+      label: "Registration prefix",
+      required: true,
+      placeholder: "e.g. C",
+    },
+    {
+      key: "schoolHeadID",
+      label: "School head user ID (optional)",
+    },
+  ],
 
-    tableColumns: [
-        {
-            key: "schoolID",
-            label: "School ID"
-        },
-        {
-            key: "schoolName",
-            label: "School name"
-        },
-        {
-            key: "facultyID",
-            label: "Faculty ID"
-        },
-        {
-            key: "registrationPrefix",
-            label: "Registration prefix"
-        }
-    ]
+  tableColumns: [
+    { key: "schoolID", label: "School ID" },
+    { key: "schoolName", label: "School name" },
+    { key: "facultyID", label: "Faculty ID" },
+    { key: "registrationPrefix", label: "Registration prefix" },
+    actionColumn,
+  ],
 };
 
 export const departmentConfig = {
-    singular: "Department",
-    plural: "Departments",
-    description: "Manage departments within each school.",
-    endpoint: "/department",
-    createPath: "/addDepartment",
-    idKey: "departmentID",
-    nameKey: "departmentName",
+  singular: "Department",
+  plural: "Departments",
+  description: "Manage departments within each school.",
+  endpoint: "/department",
+  createPath: "/addDepartment",
+  idKey: "departmentID",
+  nameKey: "departmentName",
 
-    filters: {
-        type: "faculty-school",
-        facultyLookupKey: "faculties",
-        schoolLookupKey: "schools",
-        schoolParam: "schoolID"
+  filters: {
+    primary: {
+      key: "facultyID",
+      label: "Filter by faculty",
+      type: "select",
+      optionsKey: "faculties",
     },
+    secondary: {
+      key: "schoolID",
+      label: "Filter by school",
+      type: "chips",
+      optionsKey: "schools",
+      allLabel: "All schools",
+    },
+    queryParams: {
+      secondary: "schoolID",
+    },
+  },
 
-    lookups: [
-        {
-            key: "faculties",
-            endpoint: "/faculty",
-            valueKey: "facultyID",
-            labelKey: "facultyName"
-        },
-        {
-            key: "schools",
-            endpoint: "/school",
-            valueKey: "schoolID",
-            labelKey: "schoolName",
-            parentKey: "facultyID"
-        }
-    ],
+  lookups: [facultyLookup, schoolLookup],
 
-    fields: [
-        {
-            key: "departmentID",
-            label: "Department ID",
-            required: true
-        },
-        {
-            key: "departmentName",
-            label: "Department name",
-            required: true
-        },
-        {
-            key: "schoolID",
-            label: "Parent school",
-            type: "select",
-            optionsKey: "schools",
-            required: true
-        },
-        {
-            key: "departmentHeadID",
-            label: "Department head user ID (optional)"
-        }
-    ],
+  fields: [
+    { key: "departmentID", label: "Department ID", required: true },
+    {
+      key: "departmentName",
+      label: "Department name",
+      required: true,
+    },
+    {
+      key: "schoolID",
+      label: "Parent school",
+      type: "select",
+      optionsKey: "schools",
+      required: true,
+    },
+    {
+      key: "departmentHeadID",
+      label: "Department head user ID (optional)",
+    },
+  ],
 
-    tableColumns: [
-        {
-            key: "departmentID",
-            label: "Department ID"
-        },
-        {
-            key: "departmentName",
-            label: "Department name"
-        },
-        {
-            key: "schoolID",
-            label: "School ID"
-        }
-    ]
+  tableColumns: [
+    { key: "departmentID", label: "Department ID" },
+    { key: "departmentName", label: "Department name" },
+    { key: "schoolID", label: "School ID" },
+    actionColumn,
+  ],
 };
 
 export const courseConfig = {
-    singular: "Course",
-    plural: "Courses",
-    description: "Create and manage academic courses under their departments.",
-    endpoint: "/course",
-    createPath: "/addCourse",
-    idKey: "courseID",
-    nameKey: "courseName",
+  singular: "Course",
+  plural: "Courses",
+  description: "Create and manage academic courses under their departments.",
+  endpoint: "/course",
+  createPath: "/addCourse",
+  idKey: "courseID",
+  nameKey: "courseName",
 
-    lookups: [
-        {
-            key: "departments",
-            endpoint: "/department",
-            valueKey: "departmentID",
-            labelKey: "departmentName"
-        }
-    ],
+  filters: {
+    primary: {
+      key: "facultyID",
+      label: "Filter by faculty",
+      type: "select",
+      optionsKey: "faculties",
+    },
+    secondary: {
+      key: "schoolID",
+      label: "Filter by school",
+      type: "chips",
+      optionsKey: "schools",
+      allLabel: "All schools",
+    },
+    queryParams: {
+      secondary: "schoolID",
+    },
+  },
 
-    fields: [
-        {
-            key: "courseID",
-            label: "Course ID",
-            required: true
-        },
-        {
-            key: "courseName",
-            label: "Course name",
-            required: true
-        },
-        {
-            key: "departmentID",
-            label: "Parent department",
-            type: "select",
-            optionsKey: "departments",
-            required: true
-        },
-        {
-            key: "registrationCode",
-            label: "Registration code",
-            required: true,
-            placeholder: "e.g. CT, IT or CN"
-        }
-    ],
+  lookups: [facultyLookup, schoolLookup, departmentLookup],
 
-    tableColumns: [
-        {
-            key: "courseID",
-            label: "Course ID"
-        },
-        {
-            key: "courseName",
-            label: "Course name"
-        },
-        {
-            key: "departmentID",
-            label: "Department ID"
-        },
-        {
-            key: "registrationCode",
-            label: "Registration code"
-        }
-    ]
+  fields: [
+    { key: "courseID", label: "Course ID", required: true },
+    { key: "courseName", label: "Course name", required: true },
+    {
+      key: "departmentID",
+      label: "Parent department",
+      type: "select",
+      optionsKey: "departments",
+      required: true,
+    },
+    {
+      key: "registrationCode",
+      label: "Registration code",
+      required: true,
+      placeholder: "e.g. CT, IT or CN",
+    },
+  ],
+
+  tableColumns: [
+    { key: "courseID", label: "Course ID" },
+    { key: "courseName", label: "Course name" },
+    { key: "departmentID", label: "Department ID" },
+    { key: "registrationCode", label: "Registration code" },
+    actionColumn,
+  ],
 };
 
 export const classConfig = {
-    singular: "Class",
-    plural: "Classes",
-    description: "Create and manage course cohorts, enrolment years and academic progression.",
-    endpoint: "/class",
-    createPath: "/addClass",
-    idKey: "classID",
-    nameKey: "classID",
+  singular: "Class",
+  plural: "Classes",
+  description:
+    "Create and manage course cohorts, enrolment years and academic progression.",
+  endpoint: "/class",
+  createPath: "/addClass",
+  idKey: "classID",
+  nameKey: "classID",
 
-    lookups: [
-        {
-            key: "courses",
-            endpoint: "/course",
-            valueKey: "courseID",
-            labelKey: "courseName"
-        }
-    ],
+  filters: {
+    primary: {
+      key: "schoolID",
+      label: "Filter by school",
+      type: "select",
+      optionsKey: "schools",
+    },
+    secondary: {
+      key: "courseID",
+      label: "Filter by course",
+      type: "chips",
+      optionsKey: "courses",
+      allLabel: "All courses",
+    },
+    queryParams: {
+      secondary: "courseID",
+    },
+  },
 
-    fields: [
-        {
-            key: "classID",
-            label: "Class ID",
-            required: true
-        },
-        {
-            key: "courseID",
-            label: "Course",
-            type: "select",
-            optionsKey: "courses",
-            required: true
-        },
-        {
-            key: "classRep",
-            label: "Class representative user ID (optional)"
-        },
-        {
-            key: "enrolmentYear",
-            label: "Enrolment year",
-            type: "number",
-            required: true
-        },
-        {
-            key: "completionYear",
-            label: "Completion year (optional)",
-            type: "number"
-        }
-    ],
+  lookups: [schoolLookup, departmentLookup, courseLookup],
 
-    tableColumns: [
-        {
-            key: "classID",
-            label: "Class ID"
-        },
-        {
-            key: "courseID",
-            label: "Course ID"
-        },
-        {
-            key: "enrolmentYear",
-            label: "Enrolment year"
-        },
-        {
-            key: "completionYear",
-            label: "Completion year"
-        },
-        {
-            key: "currentYear",
-            label: "Current year"
-        },
-        {
-            key: "currentSem",
-            label: "Current semester"
-        },
-        {
-            key: "academicYear",
-            label: "Academic year"
-        }
-    ]
+  fields: [
+    { key: "classID", label: "Class ID", required: true },
+    {
+      key: "courseID",
+      label: "Course",
+      type: "select",
+      optionsKey: "courses",
+      required: true,
+    },
+    {
+      key: "classRep",
+      label: "Class representative user ID (optional)",
+    },
+    {
+      key: "enrolmentYear",
+      label: "Enrolment year",
+      type: "number",
+      required: true,
+    },
+    {
+      key: "completionYear",
+      label: "Completion year (optional)",
+      type: "number",
+    },
+  ],
+
+  tableColumns: [
+    { key: "classID", label: "Class ID" },
+    { key: "courseID", label: "Course ID" },
+    { key: "enrolmentYear", label: "Enrolment year" },
+    { key: "completionYear", label: "Completion year" },
+    { key: "currentYear", label: "Current year" },
+    { key: "currentSem", label: "Current semester" },
+    { key: "academicYear", label: "Academic year" },
+    actionColumn,
+  ],
 };
 
-// UNIT CONFIGURATION
 export const unitConfig = {
-    singular: "Unit",
-    plural: "Units",
-    description: "Create and manage academic units offered across your institution.",
-    endpoint: "/unit",
-    createPath: "/addUnit",
-    idKey: "unitID",
-    nameKey: "unitName",
+  singular: "Unit",
+  plural: "Units",
+  description:
+    "Create and manage academic units offered across your institution.",
+  endpoint: "/unit",
+  createPath: "/addUnit",
+  idKey: "unitID",
+  nameKey: "unitName",
 
-    fields: [
-        {
-            key: "unitID",
-            label: "Unit code / ID",
-            required: true,
-            placeholder: "e.g. ICT101"
-        },
-        {
-            key: "unitName",
-            label: "Unit name",
-            required: true,
-            placeholder: "e.g. Introduction to Computing"
-        },
-        {
-            key: "unitDescription",
-            label: "Unit description",
-            type: "textarea",
-            required: false,
-            placeholder: "Describe what this unit covers"
-        }
-    ],
+  fields: [
+    {
+      key: "unitID",
+      label: "Unit code / ID",
+      required: true,
+      placeholder: "e.g. ICT101",
+    },
+    {
+      key: "unitName",
+      label: "Unit name",
+      required: true,
+      placeholder: "e.g. Introduction to Computing",
+    },
+    {
+      key: "unitDescription",
+      label: "Unit description",
+      type: "textarea",
+      placeholder: "Describe what this unit covers",
+      fullWidth: true,
+    },
+  ],
 
-    tableColumns: [
-        {
-            key: "unitID",
-            label: "Unit code"
-        },
-        {
-            key: "unitName",
-            label: "Unit name"
-        },
-        {
-            key: "unitDescription",
-            label: "Description"
-        }
-    ]
+  tableColumns: [
+    { key: "unitID", label: "Unit code" },
+    { key: "unitName", label: "Unit name" },
+    { key: "unitDescription", label: "Description" },
+    actionColumn,
+  ],
 };

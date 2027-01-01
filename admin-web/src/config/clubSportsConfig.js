@@ -3,6 +3,9 @@ const createClubSportsConfig = (singular) => ({
   plural: `${singular}s`,
   endpoint: "/clubSports/admin",
 
+  idKey: "clubSportsID",
+  nameKey: "name",
+
   sections: [
     {
       key: "details",
@@ -28,6 +31,7 @@ const createClubSportsConfig = (singular) => ({
           type: "textarea",
           rows: 4,
           maxLength: 1000,
+          fullWidth: true,
         },
       ],
     },
@@ -79,6 +83,7 @@ const createClubSportsConfig = (singular) => ({
       type: "textarea",
       rows: 4,
       maxLength: 1000,
+      fullWidth: true,
     },
   ],
 
@@ -96,6 +101,34 @@ const createClubSportsConfig = (singular) => ({
       accept: "image/*",
       maxSize: 5 * 1024 * 1024,
       preview: true,
+    },
+  ],
+
+  tableColumns: [
+    {
+      key: "clubSportsID",
+      label: `${singular} ID`,
+    },
+    {
+      key: "name",
+      label: "Name",
+    },
+    {
+      key: "patron",
+      label: "Patron",
+    },
+    {
+      key: "memberCount",
+      label: "Members",
+    },
+    {
+      key: "description",
+      label: "Description",
+    },
+    {
+      key: "actions",
+      label: "Actions",
+      renderKey: "actions",
     },
   ],
 });

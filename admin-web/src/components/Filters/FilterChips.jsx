@@ -1,6 +1,8 @@
+import "./Filter.css";
+
 function FilterChips({
   label,
-  value,
+  value = "",
   options = [],
   onChange,
   allLabel = "All",
@@ -8,6 +10,8 @@ function FilterChips({
   emptyMessage = "No filters available.",
   className = "",
 }) {
+  const selectedValue = String(value ?? "");
+
   return (
     <section className={`shared-filter-chips ${className}`}>
       {label && (
@@ -20,10 +24,11 @@ function FilterChips({
         <button
           type="button"
           className={`shared-filter-chip ${
-            value === "" ? "selected" : ""
+            selectedValue === "" ? "selected" : ""
           }`}
-          onClick={() => onChange("")}
+          onClick={() => onChange?.("")}
           disabled={disabled}
+          aria-pressed={selectedValue === ""}
         >
           {allLabel}
         </button>
@@ -33,8 +38,7 @@ function FilterChips({
             option.value ?? option.id ?? ""
           );
 
-          const selected =
-            String(value ?? "") === optionValue;
+          const selected = selectedValue === optionValue;
 
           return (
             <button
@@ -43,10 +47,11 @@ function FilterChips({
               className={`shared-filter-chip ${
                 selected ? "selected" : ""
               }`}
-              onClick={() => onChange(optionValue)}
+              onClick={() => onChange?.(optionValue)}
               disabled={disabled}
+              aria-pressed={selected}
             >
-              {option.label ?? option.name}
+              {option.label ?? option.name ?? optionValue}
             </button>
           );
         })}
