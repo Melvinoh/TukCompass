@@ -64,7 +64,6 @@ const studentPlacementFields = [
     type: "select",
     optionsKey: "courses",
     required: true,
-    changeHandler: "course",
     disabledWhen: "schoolMissing",
   },
   {
@@ -92,7 +91,6 @@ const lecturerFields = [
     type: "select",
     optionsKey: "schools",
     required: true,
-    changeHandler: "school",
   },
 ];
 
@@ -160,14 +158,49 @@ const makeSections = (role) => {
   return sections;
 };
 
-const makeEditSections = () => [
-  {
-    key: "personal",
-    title: "Personal information",
-    description: "Update the account's personal details.",
-    fields: personalFields,
-  },
-];
+const makeBulkSharedSections = (role) => {
+  const sections = [];
+
+  if (role === "student") {
+    sections.push({
+      key: "placement",
+      title: "Student academic placement",
+      description:
+        "These academic details will apply to every student in this batch.",
+      fields: studentPlacementFields,
+      note:
+        "The selected class must already exist in Academic Management.",
+    });
+  }
+
+  if (role === "lecturer") {
+    sections.push({
+      key: "placement",
+      title: "Lecturer primary school",
+      description:
+        "This school will own every lecturer in this batch.",
+      fields: [
+        {
+          key: "schoolID",
+          label: "Primary school",
+          type: "select",
+          optionsKey: "schools",
+          required: true,
+        },
+      ],
+    });
+  }
+
+  sections.push({
+    key: "security",
+    title: "Shared account password",
+    description:
+      "Every account in this batch will receive this initial password.",
+    fields: passwordFields,
+  });
+
+  return sections;
+};
 
 const makeRoleConfig = ({
   title,
@@ -176,16 +209,49 @@ const makeRoleConfig = ({
   createLabel,
   bulkLabel,
   role,
-}) => ({
-  role,
-  title,
-  singular,
-  description,
-  createLabel,
-  bulkLabel,
-  sections: makeSections(role),
-  editSections: makeEditSections(),
-});
+}) => {
+  const manualIDFields =
+    role === "lecturer"
+      ? lecturerFields.filter((field) => field.key === "userID")
+      : role === "admin"
+        ? administratorFields
+        : [];
+
+  return {
+    role,
+    title,
+    singular,
+    description,
+    createLabel,
+    bulkLabel,
+
+    fields: [...personalFields, ...manualIDFields],
+
+    sections: makeSections(role),
+
+    editSections: [
+      {
+        key: "personal",
+        title: "Personal information",
+        description: "Update the account's personal details.",
+        fields: personalFields,
+      },
+    ],
+
+    bulkFields: [...personalFields, ...manualIDFields],
+    bulkSharedSections: makeBulkSharedSections(role),
+    bulkTitle: bulkLabel,
+    bulkDescription:
+      "Add records manually or import a CSV spreadsheet.",
+    emptyBulkRow: {
+      fname: "",
+      sname: "",
+      email: "",
+      mobile: "",
+      userID: "",
+    },
+  };
+};
 
 export const peopleConfig = {
   endpoint: "/registration/users",
@@ -298,7 +364,7 @@ export const peopleConfig = {
   },
 
   csv: {
+    accept: ".csv,text/csv",
     maxRows: 100,
-    acceptedTypes: [".csv", "text/csv"],
   },
 };

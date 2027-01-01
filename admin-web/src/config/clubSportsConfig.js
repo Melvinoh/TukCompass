@@ -2,7 +2,7 @@ const createClubSportsConfig = (singular) => ({
   singular,
   plural: `${singular}s`,
   endpoint: "/clubSports/admin",
-
+  type: singular.toLowerCase() === "club" ? "clubs" : "sports",
   idKey: "clubSportsID",
   nameKey: "name",
 

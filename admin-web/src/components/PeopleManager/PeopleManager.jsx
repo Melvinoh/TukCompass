@@ -1,32 +1,22 @@
-7import {
+import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 
 import {
-  UserPlus,
-  Users,
   GraduationCap,
+  Users,
   ShieldCheck,
-  Upload,
-  Download,
-  FileSpreadsheet,
-  Plus,
-  Trash2,
-  RefreshCw,
   CheckCircle2,
-  Eye,
-  EyeOff,
-  X,
-  Save,
   Pencil,
   Power,
+  UserPlus,
+  Upload,
+  X,
 } from "lucide-react";
 
-import FloatingField from "../FloatingField/FloatingField";
 import RegistrationForm from "../Forms/RegistrationForm";
 import ManagementTable from "../Tables/ManagmentTable";
 import FilterSelect from "../Filters/FilterSelect";
@@ -39,7 +29,13 @@ import "../../pages/PeopleRegistration/PeopleRegistration.css";
 import "./PeopleManager.css";
 
 const PAGE_SIZE = peopleConfig.pageSize || 20;
-const MAX_BULK_ROWS = 100;
+const MAX_BULK_ROWS = peopleConfig.maxBulkRows || 100;
+
+const roleIcons = {
+  student: GraduationCap,
+  lecturer: Users,
+  admin: ShieldCheck,
+};
 
 const emptyForm = (role) => ({
   fname: "",
@@ -63,12 +59,6 @@ const emptyPerson = () => ({
   userID: "",
 });
 
-const roleIcons = {
-  student: GraduationCap,
-  lecturer: Users,
-  admin: ShieldCheck,
-};
-
 const normalizeOptions = (
   items,
   valueKey,
@@ -76,10 +66,10 @@ const normalizeOptions = (
   includeID = false
 ) =>
   (items || []).map((item) => ({
-    value: String(item[valueKey]),
+    value: String(item[valueKey] ?? ""),
     label: includeID
       ? `${item[labelKey]} (${item[valueKey]})`
-      : String(item[labelKey]),
+      : String(item[labelKey] ?? ""),
   }));
 
 const parseCSV = (text) => {
@@ -88,14 +78,14 @@ const parseCSV = (text) => {
   let cell = "";
   let insideQuotes = false;
 
-  for (let i = 0; i < text.length; i += 1) {
-    const character = text[i];
-    const next = text[i + 1];
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index];
+    const next = text[index + 1];
 
     if (character === '"') {
       if (insideQuotes && next === '"') {
         cell += '"';
-        i += 1;
+        index += 1;
       } else {
         insideQuotes = !insideQuotes;
       }
@@ -107,7 +97,7 @@ const parseCSV = (text) => {
       !insideQuotes
     ) {
       if (character === "\r" && next === "\n") {
-        i += 1;
+        index += 1;
       }
 
       row.push(cell);
@@ -149,10 +139,6 @@ function PeopleManager({ role = "student" }) {
   const isLecturer = role === "lecturer";
   const isAdmin = role === "admin";
 
-  // --------------------------------------------------
-  // STATE
-  // --------------------------------------------------
-
   const [records, setRecords] = useState([]);
 
   const [schools, setSchools] = useState([]);
@@ -160,19 +146,13 @@ function PeopleManager({ role = "student" }) {
   const [classes, setClasses] = useState([]);
 
   const [form, setForm] = useState(() => emptyForm(role));
-
-  const [bulkRows, setBulkRows] = useState([
-    emptyPerson(),
-  ]);
+  const [bulkRows, setBulkRows] = useState([emptyPerson()]);
 
   const [formOpen, setFormOpen] = useState(false);
   const [mode, setMode] = useState("single");
   const [editingID, setEditingID] = useState(null);
 
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-
-  const [showPassword, setShowPassword] = useState(false);
+  const [csvFile, setCsvFile] = useState(null);
 
   const [loading, setLoading] = useState(true);
   const [loadingOptions, setLoadingOptions] = useState(false);
@@ -186,7 +166,7 @@ function PeopleManager({ role = "student" }) {
     page: 1,
     limit: PAGE_SIZE,
     total: 0,
-    totalPages: 0,
+    totalPages: 1,
   });
 
   const [selectedSchool, setSelectedSchool] = useState("");
@@ -197,13 +177,7 @@ function PeopleManager({ role = "student" }) {
   const [importNotice, setImportNotice] = useState("");
   const [createdAccount, setCreatedAccount] = useState(null);
 
-  const fileInputRef = useRef(null);
-
   const isEditing = editingID !== null;
-
-  // --------------------------------------------------
-  // LOAD PEOPLE
-  // --------------------------------------------------
 
   const loadPeople = useCallback(async () => {
     try {
@@ -216,7 +190,10 @@ function PeopleManager({ role = "student" }) {
         limit: PAGE_SIZE,
       };
 
-      if (isStudent && selectedSchool) {
+      if (
+        (isStudent || isLecturer) &&
+        selectedSchool
+      ) {
         params.schoolID = selectedSchool;
       }
 
@@ -234,15 +211,16 @@ function PeopleManager({ role = "student" }) {
           page,
           limit: PAGE_SIZE,
           total: loadedRecords.length,
-          totalPages: Math.ceil(
-            loadedRecords.length / PAGE_SIZE
+          totalPages: Math.max(
+            1,
+            Math.ceil(loadedRecords.length / PAGE_SIZE)
           ),
         }
       );
-    } catch (err) {
+    } catch (requestError) {
       setError(
-        err.response?.data?.message ||
-          "Unable to load registered accounts."
+        requestError.response?.data?.message ||
+        "Unable to load registered accounts."
       );
     } finally {
       setLoading(false);
@@ -252,13 +230,10 @@ function PeopleManager({ role = "student" }) {
     search,
     page,
     isStudent,
+    isLecturer,
     selectedSchool,
     selectedCourse,
   ]);
-
-  // --------------------------------------------------
-  // LOAD SCHOOLS
-  // --------------------------------------------------
 
   const loadSchools = useCallback(async () => {
     try {
@@ -271,17 +246,13 @@ function PeopleManager({ role = "student" }) {
           "schoolName"
         )
       );
-    } catch (err) {
+    } catch (requestError) {
       setError(
-        err.response?.data?.message ||
-          "Unable to load schools."
+        requestError.response?.data?.message ||
+        "Unable to load schools."
       );
     }
   }, []);
-
-  // --------------------------------------------------
-  // LOAD COURSES
-  // --------------------------------------------------
 
   const loadCourses = useCallback(async (params = {}) => {
     if (!params.schoolID) {
@@ -302,21 +273,17 @@ function PeopleManager({ role = "student" }) {
           true
         )
       );
-    } catch (err) {
+    } catch (requestError) {
       setCourses([]);
 
       setError(
-        err.response?.data?.message ||
-          "Unable to load courses."
+        requestError.response?.data?.message ||
+        "Unable to load courses."
       );
     } finally {
       setLoadingOptions(false);
     }
   }, []);
-
-  // --------------------------------------------------
-  // LOAD CLASSES
-  // --------------------------------------------------
 
   const loadClasses = useCallback(async (courseID) => {
     if (!courseID) {
@@ -333,30 +300,24 @@ function PeopleManager({ role = "student" }) {
       setClasses(
         (response.data || []).map((item) => ({
           value: String(item.classID),
-          label: `${item.classID} — Enrolled ${
-            item.enrolmentYear
-          }${
+          label: `${item.classID} — Enrolled ${item.enrolmentYear}${
             item.academicYear
               ? ` (${item.academicYear})`
               : ""
           }`,
         }))
       );
-    } catch (err) {
+    } catch (requestError) {
       setClasses([]);
 
       setError(
-        err.response?.data?.message ||
-          "Unable to load classes."
+        requestError.response?.data?.message ||
+        "Unable to load classes."
       );
     } finally {
       setLoadingOptions(false);
     }
   }, []);
-
-  // --------------------------------------------------
-  // INITIAL LOADING
-  // --------------------------------------------------
 
   useEffect(() => {
     loadPeople();
@@ -380,6 +341,7 @@ function PeopleManager({ role = "student" }) {
     setCourses([]);
     setClasses([]);
 
+    setCsvFile(null);
     setError("");
     setNotice("");
     setImportNotice("");
@@ -388,16 +350,7 @@ function PeopleManager({ role = "student" }) {
     if (isStudent || isLecturer) {
       loadSchools();
     }
-  }, [
-    role,
-    isStudent,
-    isLecturer,
-    loadSchools,
-  ]);
-
-  // --------------------------------------------------
-  // FORM HELPERS
-  // --------------------------------------------------
+  }, [role, isStudent, isLecturer, loadSchools]);
 
   const updateForm = (key, value) => {
     setForm((previous) => ({
@@ -409,22 +362,6 @@ function PeopleManager({ role = "student" }) {
     }));
   };
 
-  const updateBulkRow = (index, key, value) => {
-    setBulkRows((previous) =>
-      previous.map((row, rowIndex) =>
-        rowIndex === index
-          ? {
-              ...row,
-              [key]:
-                key === "userID"
-                  ? String(value).toUpperCase()
-                  : value,
-            }
-          : row
-      )
-    );
-  };
-
   const resetForm = () => {
     setForm(emptyForm(role));
     setBulkRows([emptyPerson()]);
@@ -433,15 +370,12 @@ function PeopleManager({ role = "student" }) {
     setMode("single");
     setFormOpen(false);
 
-    setPassword("");
-    setConfirmPassword("");
-
+    setCsvFile(null);
     setCourses([]);
     setClasses([]);
 
     setError("");
     setImportNotice("");
-    setShowPassword(false);
   };
 
   const openCreateForm = (selectedMode = "single") => {
@@ -449,13 +383,10 @@ function PeopleManager({ role = "student" }) {
     setBulkRows([emptyPerson()]);
 
     setEditingID(null);
-
     setMode(selectedMode);
     setFormOpen(true);
 
-    setPassword("");
-    setConfirmPassword("");
-
+    setCsvFile(null);
     setCourses([]);
     setClasses([]);
 
@@ -463,7 +394,6 @@ function PeopleManager({ role = "student" }) {
     setNotice("");
     setImportNotice("");
     setCreatedAccount(null);
-    setShowPassword(false);
   };
 
   const startEdit = (record) => {
@@ -477,17 +407,13 @@ function PeopleManager({ role = "student" }) {
       mobile: record.mobile || "",
     });
 
-    setMode("single");
+    setMode("edit");
     setFormOpen(true);
 
     setError("");
     setNotice("");
     setCreatedAccount(null);
   };
-
-  // --------------------------------------------------
-  // SCHOOL CHANGE
-  // --------------------------------------------------
 
   const handleSchoolChange = async (schoolID) => {
     setForm((previous) => ({
@@ -505,10 +431,6 @@ function PeopleManager({ role = "student" }) {
     }
   };
 
-  // --------------------------------------------------
-  // COURSE CHANGE
-  // --------------------------------------------------
-
   const handleCourseChange = async (courseID) => {
     setForm((previous) => ({
       ...previous,
@@ -523,23 +445,13 @@ function PeopleManager({ role = "student" }) {
     }
   };
 
-  // --------------------------------------------------
-  // VALIDATE INDIVIDUAL PERSON
-  // --------------------------------------------------
-
   const validatePerson = (person, index = null) => {
     const prefix =
-      index === null
-        ? ""
-        : `Record ${index + 1}: `;
+      index === null ? "" : `Record ${index + 1}: `;
 
     const fname = String(person.fname || "").trim();
     const sname = String(person.sname || "").trim();
-
-    const email = String(person.email || "")
-      .trim()
-      .toLowerCase();
-
+    const email = String(person.email || "").trim().toLowerCase();
     const mobile = String(person.mobile || "").trim();
 
     if (!fname || !sname) {
@@ -585,16 +497,10 @@ function PeopleManager({ role = "student" }) {
     return "";
   };
 
-  // --------------------------------------------------
-  // SINGLE REGISTRATION VALIDATION
-  // --------------------------------------------------
-
   const validateSingleForm = () => {
     const personError = validatePerson(form);
 
-    if (personError) {
-      return personError;
-    }
+    if (personError) return personError;
 
     if (!isEditing) {
       if (form.password.length < 8) {
@@ -618,7 +524,7 @@ function PeopleManager({ role = "student" }) {
           return "Select an existing class.";
         }
 
-        if (classes.length === 0) {
+        if (!classes.length) {
           return "No class is available for this course. Create a class in Academic Management first.";
         }
       }
@@ -630,10 +536,6 @@ function PeopleManager({ role = "student" }) {
 
     return "";
   };
-
-  // --------------------------------------------------
-  // SINGLE REGISTRATION SUBMISSION
-  // --------------------------------------------------
 
   const handleSingleSubmit = async (event) => {
     event.preventDefault();
@@ -664,8 +566,7 @@ function PeopleManager({ role = "student" }) {
         );
 
         setNotice(
-          response.message ||
-            "Account updated successfully."
+          response.message || "Account updated successfully."
         );
       } else {
         const payload = {
@@ -683,20 +584,13 @@ function PeopleManager({ role = "student" }) {
           payload.classID = form.classID;
         }
 
-        // Lecturer registration uses primary school ownership.
-        // Do not send departmentID.
         if (isLecturer) {
-          payload.userID = form.userID
-            .trim()
-            .toUpperCase();
-
+          payload.userID = form.userID.trim().toUpperCase();
           payload.schoolID = form.schoolID;
         }
 
         if (isAdmin) {
-          payload.userID = form.userID
-            .trim()
-            .toUpperCase();
+          payload.userID = form.userID.trim().toUpperCase();
         }
 
         const response =
@@ -705,8 +599,7 @@ function PeopleManager({ role = "student" }) {
         setCreatedAccount(response.user || null);
 
         setNotice(
-          response.message ||
-            "Account created successfully."
+          response.message || "Account created successfully."
         );
       }
 
@@ -714,31 +607,23 @@ function PeopleManager({ role = "student" }) {
       setPage(1);
 
       await loadPeople();
-    } catch (err) {
+    } catch (requestError) {
       setError(
-        err.response?.data?.message ||
-          err.response?.data?.error ||
-          "Unable to save this account."
+        requestError.response?.data?.message ||
+        requestError.response?.data?.error ||
+        "Unable to save this account."
       );
     } finally {
       setSaving(false);
     }
   };
 
-  // --------------------------------------------------
-  // ACTIVATE / DEACTIVATE
-  // --------------------------------------------------
-
   const handleDeactivate = async (record) => {
     const nextStatus =
-      record.status === "active"
-        ? "inactive"
-        : "active";
+      record.status === "active" ? "inactive" : "active";
 
     const action =
-      nextStatus === "inactive"
-        ? "deactivate"
-        : "reactivate";
+      nextStatus === "inactive" ? "deactivate" : "reactivate";
 
     const confirmed = window.confirm(
       `Are you sure you want to ${action} ${record.fname} ${record.sname} (${record.userID})?`
@@ -752,31 +637,24 @@ function PeopleManager({ role = "student" }) {
 
       const response =
         nextStatus === "inactive"
-          ? await peopleService.deactivatePerson(
-              record.userID
-            )
+          ? await peopleService.deactivatePerson(record.userID)
           : await peopleService.updatePersonStatus(
               record.userID,
               "active"
             );
 
       setNotice(
-        response.message ||
-          `Account ${action}d successfully.`
+        response.message || `Account ${action}d successfully.`
       );
 
       await loadPeople();
-    } catch (err) {
+    } catch (requestError) {
       setError(
-        err.response?.data?.message ||
-          "Unable to change account status."
+        requestError.response?.data?.message ||
+        "Unable to change account status."
       );
     }
   };
-
-  // --------------------------------------------------
-  // SEARCH AND FILTERS
-  // --------------------------------------------------
 
   const handleSearchChange = (value) => {
     setSearch(value);
@@ -786,23 +664,13 @@ function PeopleManager({ role = "student" }) {
   const handleSchoolFilterChange = async (schoolID) => {
     setSelectedSchool(schoolID);
     setSelectedCourse("");
-
     setPage(1);
     setCourses([]);
 
-    if (schoolID) {
+    if (isStudent && schoolID) {
       await loadCourses({ schoolID });
     }
   };
-
-  const handleCourseFilterChange = (courseID) => {
-    setSelectedCourse(courseID);
-    setPage(1);
-  };
-
-  // --------------------------------------------------
-  // BULK ROW MANAGEMENT
-  // --------------------------------------------------
 
   const updateBulkRows = (nextRows) => {
     if (nextRows.length > MAX_BULK_ROWS) {
@@ -817,54 +685,17 @@ function PeopleManager({ role = "student" }) {
     setError("");
   };
 
-  const addBulkRow = () => {
-    if (bulkRows.length >= MAX_BULK_ROWS) {
-      setError(
-        `A maximum of ${MAX_BULK_ROWS} records is allowed per batch.`
-      );
-      return;
-    }
-
-    updateBulkRows([
-      ...bulkRows,
-      emptyPerson(),
-    ]);
-  };
-
-  const removeBulkRow = (index) => {
-    if (bulkRows.length === 1) {
-      setBulkRows([emptyPerson()]);
-      return;
-    }
-
-    updateBulkRows(
-      bulkRows.filter(
-        (_, rowIndex) => rowIndex !== index
-      )
-    );
-  };
-
-  // --------------------------------------------------
-  // CSV TEMPLATE
-  // --------------------------------------------------
-
   const downloadTemplate = () => {
-    const headers = [
-      "fname",
-      "sname",
-      "email",
-      "mobile",
-    ];
+    const headers = ["fname", "sname", "email", "mobile"];
 
     if (isLecturer || isAdmin) {
       headers.push("userID");
     }
 
-    const csv = `${headers.join(",")}\n`;
-
-    const blob = new Blob([csv], {
-      type: "text/csv;charset=utf-8;",
-    });
+    const blob = new Blob(
+      [`${headers.join(",")}\n`],
+      { type: "text/csv;charset=utf-8;" }
+    );
 
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
@@ -879,26 +710,22 @@ function PeopleManager({ role = "student" }) {
     URL.revokeObjectURL(url);
   };
 
-  // --------------------------------------------------
-  // CSV IMPORT
-  // --------------------------------------------------
-
-  const handleCSVImport = async (event) => {
-    const file = event.target.files?.[0];
-
-    if (!file) return;
+  const handleCSVImport = async () => {
+    if (!csvFile) {
+      setError("Choose a CSV file first.");
+      return;
+    }
 
     try {
       setImporting(true);
       setError("");
       setImportNotice("");
 
-      if (!file.name.toLowerCase().endsWith(".csv")) {
+      if (!csvFile.name.toLowerCase().endsWith(".csv")) {
         throw new Error("Please select a CSV file.");
       }
 
-      const fileText = await file.text();
-      const parsed = parseCSV(fileText);
+      const parsed = parseCSV(await csvFile.text());
 
       if (parsed.length < 2) {
         throw new Error(
@@ -908,11 +735,7 @@ function PeopleManager({ role = "student" }) {
 
       const headers = parsed[0].map(normalizeHeader);
 
-      const requiredHeaders = [
-        "fname",
-        "sname",
-        "email",
-      ];
+      const requiredHeaders = ["fname", "sname", "email"];
 
       if (isLecturer || isAdmin) {
         requiredHeaders.push("userid");
@@ -928,23 +751,21 @@ function PeopleManager({ role = "student" }) {
         );
       }
 
-      const importedRows = parsed
-        .slice(1)
-        .map((cells) => {
-          const record = {};
+      const importedRows = parsed.slice(1).map((cells) => {
+        const record = {};
 
-          headers.forEach((header, index) => {
-            record[header] = cells[index] || "";
-          });
-
-          return {
-            fname: record.fname || "",
-            sname: record.sname || "",
-            email: record.email || "",
-            mobile: record.mobile || "",
-            userID: record.userid || "",
-          };
+        headers.forEach((header, index) => {
+          record[header] = cells[index] || "";
         });
+
+        return {
+          fname: record.fname || "",
+          sname: record.sname || "",
+          email: record.email || "",
+          mobile: record.mobile || "",
+          userID: record.userid || "",
+        };
+      });
 
       if (importedRows.length > MAX_BULK_ROWS) {
         throw new Error(
@@ -953,32 +774,26 @@ function PeopleManager({ role = "student" }) {
       }
 
       setBulkRows(importedRows);
+      setCsvFile(null);
+      setMode("bulk");
 
       setImportNotice(
         `${importedRows.length} record(s) imported. Review the records before submitting.`
       );
-    } catch (err) {
+    } catch (requestError) {
       setError(
-        err.message ||
-          "Unable to read this CSV file."
+        requestError.message ||
+        "Unable to read this CSV file."
       );
     } finally {
       setImporting(false);
-
-      if (fileInputRef.current) {
-        fileInputRef.current.value = "";
-      }
     }
   };
 
-  // --------------------------------------------------
-  // BULK VALIDATION
-  // --------------------------------------------------
-
   const validateBulk = () => {
     const rows = bulkRows.filter((row) =>
-      Object.values(row).some(
-        (value) => String(value).trim()
+      Object.values(row).some((value) =>
+        String(value).trim()
       )
     );
 
@@ -990,11 +805,11 @@ function PeopleManager({ role = "student" }) {
       return `A maximum of ${MAX_BULK_ROWS} people can be registered per batch.`;
     }
 
-    if (password.length < 8) {
+    if (form.password.length < 8) {
       return "The shared initial password must contain at least 8 characters.";
     }
 
-    if (password !== confirmPassword) {
+    if (form.password !== form.confirmPassword) {
       return "The passwords do not match.";
     }
 
@@ -1011,7 +826,7 @@ function PeopleManager({ role = "student" }) {
         return "Select an existing class.";
       }
 
-      if (classes.length === 0) {
+      if (!classes.length) {
         return "No class is available for this course. Create a class in Academic Management first.";
       }
     }
@@ -1024,18 +839,11 @@ function PeopleManager({ role = "student" }) {
     const manualIDs = [];
 
     for (let index = 0; index < rows.length; index += 1) {
-      const rowError = validatePerson(
-        rows[index],
-        index
-      );
+      const rowError = validatePerson(rows[index], index);
 
-      if (rowError) {
-        return rowError;
-      }
+      if (rowError) return rowError;
 
-      emails.push(
-        rows[index].email.trim().toLowerCase()
-      );
+      emails.push(rows[index].email.trim().toLowerCase());
 
       if (isLecturer || isAdmin) {
         manualIDs.push(
@@ -1048,18 +856,12 @@ function PeopleManager({ role = "student" }) {
       return "The batch contains duplicate email addresses.";
     }
 
-    if (
-      new Set(manualIDs).size !== manualIDs.length
-    ) {
+    if (new Set(manualIDs).size !== manualIDs.length) {
       return "The batch contains duplicate account IDs.";
     }
 
     return "";
   };
-
-  // --------------------------------------------------
-  // BULK SUBMISSION
-  // --------------------------------------------------
 
   const handleBulkSubmit = async (event) => {
     event.preventDefault();
@@ -1075,8 +877,8 @@ function PeopleManager({ role = "student" }) {
     }
 
     const rows = bulkRows.filter((row) =>
-      Object.values(row).some(
-        (value) => String(value).trim()
+      Object.values(row).some((value) =>
+        String(value).trim()
       )
     );
 
@@ -1085,7 +887,7 @@ function PeopleManager({ role = "student" }) {
 
       const payload = {
         role,
-        password,
+        password: form.password,
 
         items: rows.map((row) => ({
           fname: row.fname.trim(),
@@ -1095,9 +897,7 @@ function PeopleManager({ role = "student" }) {
 
           ...(isLecturer || isAdmin
             ? {
-                userID: row.userID
-                  .trim()
-                  .toUpperCase(),
+                userID: row.userID.trim().toUpperCase(),
               }
             : {}),
         })),
@@ -1109,8 +909,6 @@ function PeopleManager({ role = "student" }) {
         payload.classID = form.classID;
       }
 
-      // Bulk lecturer registration sends schoolID.
-      // Do not send departmentID.
       if (isLecturer) {
         payload.schoolID = form.schoolID;
       }
@@ -1120,7 +918,7 @@ function PeopleManager({ role = "student" }) {
 
       setNotice(
         response.message ||
-          "Bulk registration completed successfully."
+        "Bulk registration completed successfully."
       );
 
       setCreatedAccount(null);
@@ -1129,785 +927,125 @@ function PeopleManager({ role = "student" }) {
       setPage(1);
 
       await loadPeople();
-    } catch (err) {
+    } catch (requestError) {
       setError(
-        err.response?.data?.message ||
-          err.response?.data?.error ||
-          "Bulk registration failed."
+        requestError.response?.data?.message ||
+        requestError.response?.data?.error ||
+        "Bulk registration failed."
       );
     } finally {
       setSaving(false);
     }
   };
 
-  // --------------------------------------------------
-  // DERIVED VALUES
-  // --------------------------------------------------
-
   const populatedRows = useMemo(
     () =>
       bulkRows.filter((row) =>
-        Object.values(row).some(
-          (value) => String(value).trim()
+        Object.values(row).some((value) =>
+          String(value).trim()
         )
       ).length,
     [bulkRows]
   );
 
-  const courseFilterOptions = useMemo(
-    () => courses,
-    [courses]
-  );
+  const cellRenderers = {
+    accountId: (record) => (
+      <span className="people-id-cell">
+        {record.userID || "—"}
+      </span>
+    ),
 
-  // --------------------------------------------------
-  // TABLE COLUMNS
-  // --------------------------------------------------
+    fullName: (record) =>
+      `${record.fname || ""} ${record.sname || ""}`.trim() || "—",
 
-  const tableColumns = [
-    {
-      key: "userID",
-      label: "Account ID",
-      render: (record) => (
-        <span className="people-id-cell">
-          {record.userID || "—"}
-        </span>
-      ),
-    },
-    {
-      key: "fullName",
-      label: "Full name",
-      render: (record) =>
-        `${record.fname || ""} ${record.sname || ""}`.trim() ||
-        "—",
-    },
-    {
-      key: "email",
-      label: "Email address",
-      render: (record) => record.email || "—",
-    },
-    {
-      key: "status",
-      label: "Status",
-      render: (record) => (
-        <span
-          className={`people-status ${
-            record.status === "active"
-              ? "active"
-              : "inactive"
-          }`}
+    email: (record) => record.email || "—",
+
+    status: (record) => (
+      <span
+        className={`people-status ${
+          record.status === "active" ? "active" : "inactive"
+        }`}
+      >
+        {record.status || "Unknown"}
+      </span>
+    ),
+
+    actions: (record) => (
+      <div className="people-row-actions">
+        <button
+          type="button"
+          className="people-edit-action"
+          onClick={() => startEdit(record)}
+          title="Edit account"
+          aria-label={`Edit ${record.userID}`}
         >
-          {record.status || "Unknown"}
-        </span>
-      ),
-    },
-    {
-      key: "actions",
-      label: "Actions",
-      render: (record) => (
-        <div className="people-row-actions">
-          <button
-            type="button"
-            className="people-edit-action"
-            onClick={() => startEdit(record)}
-            title="Edit account"
-            aria-label={`Edit ${record.userID}`}
-          >
-            <Pencil size={15} />
-          </button>
+          <Pencil size={15} />
+        </button>
 
-          <button
-            type="button"
-            className="people-deactivate-action"
-            onClick={() => handleDeactivate(record)}
-            title={
-              record.status === "active"
-                ? "Deactivate account"
-                : "Reactivate account"
-            }
-            aria-label={`Change status for ${record.userID}`}
-          >
-            <Power size={15} />
-          </button>
-        </div>
-      ),
-    },
-  ];
+        <button
+          type="button"
+          className="people-deactivate-action"
+          onClick={() => handleDeactivate(record)}
+          title={
+            record.status === "active"
+              ? "Deactivate account"
+              : "Reactivate account"
+          }
+          aria-label={`Change status for ${record.userID}`}
+        >
+          <Power size={15} />
+        </button>
+      </div>
+    ),
+  };
 
-  // --------------------------------------------------
-  // TABLE FILTERS
-  // --------------------------------------------------
+  const filterConfig = peopleConfig.filters[role];
 
-  const tableFilters = isStudent ? (
+  const tableFilters = filterConfig?.primary ? (
     <div className="people-student-filters">
       <div className="people-school-filter">
         <FilterSelect
-          label="Filter by school"
+          label={filterConfig.primary.label}
           value={selectedSchool}
           onChange={handleSchoolFilterChange}
           options={schools}
         />
       </div>
 
-      <div className="people-course-filter">
-        <FilterChips
-          label="Filter by course"
-          value={selectedCourse}
-          onChange={handleCourseFilterChange}
-          options={courseFilterOptions}
-          allLabel="All courses"
-          disabled={!selectedSchool}
-          emptyMessage={
-            selectedSchool
-              ? "No courses found in this school."
-              : "Select a school to view its courses."
-          }
-        />
-      </div>
+      {filterConfig.secondary && (
+        <div className="people-course-filter">
+          <FilterChips
+            label={filterConfig.secondary.label}
+            value={selectedCourse}
+            onChange={setSelectedCourse}
+            options={courses}
+            allLabel={filterConfig.secondary.allLabel}
+            disabled={!selectedSchool}
+            emptyMessage={
+              selectedSchool
+                ? "No courses found in this school."
+                : "Select a school to view its courses."
+            }
+          />
+        </div>
+      )}
     </div>
   ) : null;
 
-  // --------------------------------------------------
-  // SINGLE REGISTRATION FORM
-  // --------------------------------------------------
-
-  const renderSingleForm = () => (
-    <form onSubmit={handleSingleSubmit}>
-      {/* PERSONAL INFORMATION */}
-
-      <section className="academic-form-section">
-        <div className="academic-form-section-heading">
-          <h3>Personal information</h3>
-          <p>
-            Enter the person's basic account details.
-          </p>
-        </div>
-
-        <div className="academic-fields-grid">
-          <FloatingField
-            label="First name"
-            value={form.fname}
-            onChange={(value) =>
-              updateForm("fname", value)
-            }
-            required
-            disabled={saving}
-          />
-
-          <FloatingField
-            label="Surname"
-            value={form.sname}
-            onChange={(value) =>
-              updateForm("sname", value)
-            }
-            required
-            disabled={saving}
-          />
-
-          <FloatingField
-            label="Email address"
-            type="email"
-            value={form.email}
-            onChange={(value) =>
-              updateForm("email", value)
-            }
-            required
-            disabled={saving}
-          />
-
-          <FloatingField
-            label="Mobile number (optional)"
-            value={form.mobile}
-            onChange={(value) =>
-              updateForm("mobile", value)
-            }
-            disabled={saving}
-          />
-        </div>
-      </section>
-
-      {/* STUDENT INFORMATION */}
-
-      {!isEditing && isStudent && (
-        <section className="academic-form-section">
-          <div className="academic-form-section-heading">
-            <h3>Student academic placement</h3>
-            <p>
-              Select the school, course and existing class.
-            </p>
-          </div>
-
-          <div className="academic-fields-grid">
-            <FloatingField
-              label="School"
-              type="select"
-              value={form.schoolID}
-              onChange={handleSchoolChange}
-              options={schools}
-              required
-              disabled={saving}
-            />
-
-            <FloatingField
-              label="Course"
-              type="select"
-              value={form.courseID}
-              onChange={handleCourseChange}
-              options={courses}
-              required
-              disabled={
-                !form.schoolID ||
-                loadingOptions ||
-                saving
-              }
-            />
-
-            <FloatingField
-              label="Existing class"
-              type="select"
-              value={form.classID}
-              onChange={(value) =>
-                updateForm("classID", value)
-              }
-              options={classes}
-              required
-              disabled={
-                !form.courseID ||
-                loadingOptions ||
-                saving
-              }
-            />
-          </div>
-
-          {!form.schoolID && (
-            <p className="academic-field-hint">
-              Select a school to load its courses.
-            </p>
-          )}
-
-          {form.courseID &&
-            classes.length === 0 &&
-            !loadingOptions && (
-              <div className="academic-alert error-alert">
-                No class is available for this course.
-                Create a class in Academic Management first.
-              </div>
-            )}
-
-          <div className="academic-form-note">
-            The student registration number is generated
-            automatically. The enrolment year is taken
-            from the selected class.
-          </div>
-        </section>
-      )}
-
-      {/* LECTURER INFORMATION */}
-
-      {!isEditing && isLecturer && (
-        <section className="academic-form-section">
-          <div className="academic-form-section-heading">
-            <h3>Lecturer information</h3>
-            <p>
-              Provide the lecturer ID and select their
-              primary school.
-            </p>
-          </div>
-
-          <div className="academic-fields-grid">
-            <FloatingField
-              label="Lecturer ID (e.g. LCCI/00086)"
-              value={form.userID}
-              onChange={(value) =>
-                updateForm("userID", value)
-              }
-              required
-              disabled={saving}
-            />
-
-            <FloatingField
-              label="Primary School"
-              type="select"
-              value={form.schoolID}
-              onChange={handleSchoolChange}
-              options={schools}
-              required
-              disabled={saving}
-            />
-          </div>
-
-          <div className="academic-form-note">
-            The lecturer will be registered under the
-            selected school's ownership.
-          </div>
-        </section>
-      )}
-
-      {/* ADMINISTRATOR INFORMATION */}
-
-      {!isEditing && isAdmin && (
-        <section className="academic-form-section">
-          <div className="academic-form-section-heading">
-            <h3>Administrator information</h3>
-            <p>
-              Provide the administrator's account ID.
-            </p>
-          </div>
-
-          <div className="academic-fields-grid">
-            <FloatingField
-              label="Administrator ID (e.g. ACCI/00045)"
-              value={form.userID}
-              onChange={(value) =>
-                updateForm("userID", value)
-              }
-              required
-              disabled={saving}
-            />
-          </div>
-        </section>
-      )}
-
-      {/* PASSWORD */}
-
-      {!isEditing && (
-        <section className="academic-form-section">
-          <div className="academic-form-section-heading">
-            <h3>Account security</h3>
-            <p>
-              Set the initial password for this account.
-            </p>
-          </div>
-
-          <div className="academic-fields-grid">
-            <FloatingField
-              label="Password"
-              type={
-                showPassword ? "text" : "password"
-              }
-              value={form.password}
-              onChange={(value) =>
-                updateForm("password", value)
-              }
-              required
-              minLength={8}
-              disabled={saving}
-              autoComplete="new-password"
-              rightElement={
-                <button
-                  type="button"
-                  onClick={() =>
-                    setShowPassword((value) => !value)
-                  }
-                  aria-label={
-                    showPassword
-                      ? "Hide password"
-                      : "Show password"
-                  }
-                >
-                  {showPassword ? (
-                    <EyeOff size={17} />
-                  ) : (
-                    <Eye size={17} />
-                  )}
-                </button>
-              }
-            />
-
-            <FloatingField
-              label="Confirm password"
-              type="password"
-              value={form.confirmPassword}
-              onChange={(value) =>
-                updateForm("confirmPassword", value)
-              }
-              required
-              disabled={saving}
-              autoComplete="new-password"
-            />
-          </div>
-        </section>
-      )}
-
-      {/* SINGLE FORM ACTIONS */}
-
-      <div className="academic-form-actions">
-        <button
-          type="button"
-          className="academic-secondary-button"
-          onClick={resetForm}
-          disabled={saving}
-        >
-          Cancel
-        </button>
-
-        <button
-          type="submit"
-          className="academic-primary-button"
-          disabled={saving || loadingOptions}
-        >
-          {saving ? (
-            <RefreshCw
-              size={16}
-              className="people-spin"
-            />
-          ) : (
-            <Save size={16} />
-          )}
-
-          {saving
-            ? "Saving..."
-            : isEditing
-              ? "Save changes"
-              : "Register account"}
-        </button>
-      </div>
-    </form>
-  );
-
-  // --------------------------------------------------
-  // BULK REGISTRATION FORM
-  // --------------------------------------------------
-
-  const renderBulkForm = () => (
-    <form onSubmit={handleBulkSubmit}>
-      {/* CSV IMPORT */}
-
-      <section className="academic-form-section">
-        <div className="academic-form-section-heading">
-          <h3>Import from CSV</h3>
-          <p>
-            Download the template, fill it in and
-            upload the completed file.
-          </p>
-        </div>
-
-        <div className="people-csv-panel">
-          <div className="people-csv-description">
-            <FileSpreadsheet size={27} />
-
-            <div>
-              <strong>Upload a CSV spreadsheet</strong>
-              <p>
-                A maximum of 100 accounts can be
-                registered in one batch.
-              </p>
-            </div>
-          </div>
-
-          <div className="people-csv-actions">
-            <button
-              type="button"
-              className="academic-secondary-button"
-              onClick={downloadTemplate}
-              disabled={saving || importing}
-            >
-              <Download size={15} />
-              Download template
-            </button>
-
-            <button
-              type="button"
-              className="academic-primary-button"
-              onClick={() =>
-                fileInputRef.current?.click()
-              }
-              disabled={saving || importing}
-            >
-              <Upload size={15} />
-              {importing ? "Importing..." : "Choose CSV"}
-            </button>
-
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".csv,text/csv"
-              hidden
-              onChange={handleCSVImport}
-            />
-          </div>
-        </div>
-
-        {importNotice && (
-          <div className="academic-alert success-alert">
-            <FileSpreadsheet size={16} />
-            {importNotice}
-          </div>
-        )}
-      </section>
-
-      {/* BULK ACADEMIC PLACEMENT */}
-
-      {(isStudent || isLecturer) && (
-        <section className="academic-form-section">
-          <div className="academic-form-section-heading">
-            <h3>
-              {isStudent
-                ? "Student placement"
-                : "Lecturer primary school"}
-            </h3>
-
-            <p>
-              {isStudent
-                ? "These academic details will apply to every student in this batch."
-                : "Select the primary school that will own every lecturer in this batch."}
-            </p>
-          </div>
-
-          <div className="academic-fields-grid">
-            {isStudent && (
-              <>
-                <FloatingField
-                  label="School"
-                  type="select"
-                  value={form.schoolID}
-                  onChange={handleSchoolChange}
-                  options={schools}
-                  required
-                  disabled={saving}
-                />
-
-                <FloatingField
-                  label="Course"
-                  type="select"
-                  value={form.courseID}
-                  onChange={handleCourseChange}
-                  options={courses}
-                  required
-                  disabled={
-                    !form.schoolID ||
-                    loadingOptions ||
-                    saving
-                  }
-                />
-
-                <FloatingField
-                  label="Existing class"
-                  type="select"
-                  value={form.classID}
-                  onChange={(value) =>
-                    updateForm("classID", value)
-                  }
-                  options={classes}
-                  required
-                  disabled={
-                    !form.courseID ||
-                    loadingOptions ||
-                    saving
-                  }
-                />
-              </>
-            )}
-
-            {isLecturer && (
-              <FloatingField
-                label="Primary School"
-                type="select"
-                value={form.schoolID}
-                onChange={handleSchoolChange}
-                options={schools}
-                required
-                disabled={saving}
-              />
-            )}
-          </div>
-
-          {isLecturer && (
-            <div className="academic-form-note">
-              All lecturers in this batch will be
-              assigned to the selected primary school.
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* BULK PEOPLE */}
-
-      <section className="academic-form-section">
-        <div className="academic-form-section-heading">
-          <h3>People in this batch</h3>
-          <p>
-            Add records manually or review records
-            imported from CSV.
-          </p>
-        </div>
-
-        <div className="people-bulk-toolbar">
-          <span>{bulkRows.length} row(s)</span>
-
-          <button
-            type="button"
-            className="academic-secondary-button"
-            onClick={addBulkRow}
-            disabled={
-              saving ||
-              bulkRows.length >= MAX_BULK_ROWS
-            }
-          >
-            <Plus size={15} />
-            Add person
-          </button>
-        </div>
-
-        <div className="people-bulk-records">
-          {bulkRows.map((row, index) => (
-            <div
-              className="people-bulk-record"
-              key={index}
-            >
-              <div className="people-bulk-record-heading">
-                <strong>Person {index + 1}</strong>
-
-                <button
-                  type="button"
-                  onClick={() => removeBulkRow(index)}
-                  disabled={saving}
-                  aria-label={`Remove person ${index + 1}`}
-                >
-                  <Trash2 size={15} />
-                </button>
-              </div>
-
-              <div className="academic-fields-grid">
-                <FloatingField
-                  label="First name"
-                  value={row.fname}
-                  onChange={(value) =>
-                    updateBulkRow(index, "fname", value)
-                  }
-                  required
-                  disabled={saving}
-                />
-
-                <FloatingField
-                  label="Surname"
-                  value={row.sname}
-                  onChange={(value) =>
-                    updateBulkRow(index, "sname", value)
-                  }
-                  required
-                  disabled={saving}
-                />
-
-                <FloatingField
-                  label="Email address"
-                  type="email"
-                  value={row.email}
-                  onChange={(value) =>
-                    updateBulkRow(index, "email", value)
-                  }
-                  required
-                  disabled={saving}
-                />
-
-                <FloatingField
-                  label="Mobile number (optional)"
-                  value={row.mobile}
-                  onChange={(value) =>
-                    updateBulkRow(index, "mobile", value)
-                  }
-                  disabled={saving}
-                />
-
-                {(isLecturer || isAdmin) && (
-                  <FloatingField
-                    label={
-                      isLecturer
-                        ? "Lecturer ID (e.g. LCCI/00086)"
-                        : "Administrator ID (e.g. ACCI/00045)"
-                    }
-                    value={row.userID}
-                    onChange={(value) =>
-                      updateBulkRow(index, "userID", value)
-                    }
-                    required
-                    disabled={saving}
-                  />
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* SHARED PASSWORD */}
-
-      <section className="academic-form-section">
-        <div className="academic-form-section-heading">
-          <h3>Shared account password</h3>
-          <p>
-            Every account in this batch will receive
-            this initial password.
-          </p>
-        </div>
-
-        <div className="academic-fields-grid">
-          <FloatingField
-            label="Initial password"
-            type="password"
-            value={password}
-            onChange={setPassword}
-            required
-            minLength={8}
-            disabled={saving}
-          />
-
-          <FloatingField
-            label="Confirm initial password"
-            type="password"
-            value={confirmPassword}
-            onChange={setConfirmPassword}
-            required
-            disabled={saving}
-          />
-        </div>
-      </section>
-
-      {/* BULK ACTIONS */}
-
-      <div className="academic-form-actions">
-        <button
-          type="button"
-          className="academic-secondary-button"
-          onClick={resetForm}
-          disabled={saving}
-        >
-          Cancel
-        </button>
-
-        <button
-          type="submit"
-          className="academic-primary-button"
-          disabled={
-            saving ||
-            importing ||
-            loadingOptions
-          }
-        >
-          {saving ? (
-            <RefreshCw
-              size={16}
-              className="people-spin"
-            />
-          ) : (
-            <Users size={16} />
-          )}
-
-          {saving
-            ? "Registering..."
-            : `Register ${populatedRows} people`}
-        </button>
-      </div>
-    </form>
-  );
-
-  // --------------------------------------------------
-  // RENDER
-  // --------------------------------------------------
+  const handleFormModeChange = (nextMode) => {
+    setMode(nextMode);
+    setError("");
+    setImportNotice("");
+    setCsvFile(null);
+  };
+
+  const handleFormSubmit =
+    mode === "bulk" ? handleBulkSubmit : handleSingleSubmit;
+
+  const formVariant = isEditing ? "edit" : mode;
 
   return (
     <div className="people-management academic-manager">
-      {/* PAGE HEADING */}
-
       <section className="academic-page-heading">
         <div>
           <span className="academic-eyebrow">
@@ -1924,12 +1062,9 @@ function PeopleManager({ role = "student" }) {
         </div>
       </section>
 
-      {/* ERROR */}
-
-      {error && (
+      {!formOpen && error && (
         <div className="academic-alert error-alert" role="alert">
           <span>{error}</span>
-
           <button
             type="button"
             onClick={() => setError("")}
@@ -1940,9 +1075,7 @@ function PeopleManager({ role = "student" }) {
         </div>
       )}
 
-      {/* SUCCESS */}
-
-      {notice && (
+      {!formOpen && notice && (
         <div className="academic-alert success-alert" role="status">
           <CheckCircle2 size={17} />
 
@@ -1967,22 +1100,24 @@ function PeopleManager({ role = "student" }) {
         </div>
       )}
 
-      {/* SHARED MANAGEMENT TABLE */}
-
       {!formOpen ? (
         <ManagementTable
           title="Registered accounts"
           description="Search, filter, edit or deactivate accounts."
           records={records}
-          columns={tableColumns}
+          columns={peopleConfig.table.columns}
+          cellRenderers={cellRenderers}
           loading={loading}
           search={search}
           onSearchChange={handleSearchChange}
+          searchPlaceholder={
+            peopleConfig.filters.search.placeholder
+          }
           onRefresh={loadPeople}
           filters={tableFilters}
           pagination={pagination}
           onPageChange={setPage}
-          rowKey="userID"
+          rowKey={peopleConfig.table.rowKey}
           className="people-shared-table"
           emptyTitle="No accounts found"
           emptyMessage="Try another search or change the filters."
@@ -2009,52 +1144,69 @@ function PeopleManager({ role = "student" }) {
           }
         />
       ) : (
-        /* SHARED REGISTRATION FORM */
-
         <RegistrationForm
-          eyebrow="PEOPLE MANAGEMENT"
+          config={details}
+          variant={formVariant}
+          values={form}
+          onChange={updateForm}
+          rows={bulkRows}
+          onRowsChange={updateBulkRows}
+          maxRows={MAX_BULK_ROWS}
+          lookups={{
+            schools,
+            courses,
+            classes,
+          }}
+          fieldStates={{
+            schoolMissing: !form.schoolID,
+            courseMissing: !form.courseID,
+          }}
+          csvFile={csvFile}
+          onCsvFileChange={setCsvFile}
+          onDownloadTemplate={downloadTemplate}
+          onImportCsv={handleCSVImport}
+          csvDescription={`Import up to ${MAX_BULK_ROWS} ${details.title.toLowerCase()} in one batch. Review the imported records before submitting.`}
+          onBack={resetForm}
+          onCancel={resetForm}
+          onSubmit={mode === "csv" ? undefined : handleFormSubmit}
           title={
             isEditing
               ? "Edit account"
               : mode === "bulk"
                 ? details.bulkLabel
-                : details.createLabel
+                : mode === "csv"
+                  ? "Import accounts from CSV"
+                  : details.createLabel
           }
           description={
             isEditing
               ? "Update the selected account details."
-              : mode === "bulk"
-                ? "Add records manually or import a CSV spreadsheet."
-                : "Enter the account details below."
+              : "Register accounts using the shared registration form."
           }
+          eyebrow="PEOPLE MANAGEMENT"
           backLabel={`Back to ${details.title}`}
-          onBack={resetForm}
-          mode={mode}
-          onModeChange={(nextMode) => {
-            setMode(nextMode);
-            setError("");
-            setImportNotice("");
-          }}
+          submitLabel={
+            isEditing
+              ? "Save changes"
+              : mode === "bulk"
+                ? `Register ${populatedRows} people`
+                : "Register account"
+          }
           showModeTabs={!isEditing}
+          mode={mode}
+          onModeChange={handleFormModeChange}
           modeOptions={[
-            {
-              value: "single",
-              label: "Single registration",
-            },
-            {
-              value: "bulk",
-              label: "Bulk registration",
-            },
+            { value: "single", label: "Single registration" },
+            { value: "bulk", label: "Bulk registration" },
+            { value: "csv", label: "CSV import" },
           ]}
-          disabled={saving}
+          saving={saving}
+          importing={importing}
+          disabled={loadingOptions}
+          error={error}
+          notice={importNotice}
           className="people-registration-form"
-        >
-          <div className="academic-inline-form-body">
-            {mode === "single" || isEditing
-              ? renderSingleForm()
-              : renderBulkForm()}
-          </div>
-        </RegistrationForm>
+        />
       )}
     </div>
   );
