@@ -1243,8 +1243,6 @@ function PeopleManager({ role = "student" }) {
             
             <div className="academic-toolbar-actions">
 
-             
-
               <button
                 type="button"
                 className="academic-primary-button"
@@ -1252,6 +1250,15 @@ function PeopleManager({ role = "student" }) {
               >
                 <UserPlus size={17} />
                 {details.createLabel}
+              </button>
+
+              <button
+                type="button"
+                className="academic-secondary-button"
+                onClick={() => openCreateForm("bulk")}
+              >
+                <Upload size={16} />
+                Bulk register
               </button>
 
             </div>

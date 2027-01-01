@@ -1,0 +1,139 @@
+.shared-form-card {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.shared-form-topbar {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.shared-form-back {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 8px;
+  padding: 7px 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.shared-form-back:hover {
+  color: var(--primary);
+}
+
+.shared-form-back:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.shared-form-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.shared-form-eyebrow {
+  color: var(--primary);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.1px;
+}
+
+.shared-form-heading h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 22px;
+  font-weight: 750;
+}
+
+.shared-form-heading p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.shared-form-mode-tabs {
+  display: flex;
+  gap: 8px;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--background, var(--surface));
+}
+
+.shared-form-mode-tabs button {
+  flex: 1;
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.shared-form-mode-tabs button.selected {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.shared-form-content {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+}
+
+.shared-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.campus-activity-form-content {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+@media (max-width: 600px) {
+  .shared-form-card {
+    padding: 15px;
+    gap: 18px;
+  }
+
+  .shared-form-heading h2 {
+    font-size: 19px;
+  }
+
+  .shared-form-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .shared-form-actions button {
+    width: 100%;
+    justify-content: center;
+  }
+}

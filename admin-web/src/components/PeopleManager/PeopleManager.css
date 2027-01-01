@@ -8,18 +8,18 @@
 }
 
 .people-management .academic-heading-icon {
-  display: grid;
-  width: 52px;
-  height: 52px;
-  flex: 0 0 52px;
-  place-items: center;
+  display: flex;
+  padding:10px;
+  gap:5px;
+  align-items: center;
   border: 1px solid var(--academic-border);
   border-radius: 13px;
   background: var(--academic-sage);
   color: var(--academic-forest);
 }
 
-.people-management .academic-toolbar {
+.people-management .academic-toolbar, 
+.academic-icon {
   display: flex;
   align-items: center;
   justify-content: space-between;
