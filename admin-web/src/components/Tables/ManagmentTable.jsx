@@ -57,29 +57,28 @@ function ManagementTable({
   };
 
   const renderCell = (column, record, index) => {
-    const renderer = column.renderKey
-      ? cellRenderers[column.renderKey]
-      : null;
-
-    if (renderer) {
-      return renderer(record, index);
+    if (column.renderKey && cellRenderers[column.renderKey]) {
+      return cellRenderers[column.renderKey](
+        record,
+        index
+      );
     }
 
-    // Temporary compatibility for any module not yet migrated.
-    if (typeof column.render === "function") {
+    if (column.render) {
       return column.render(record, index);
     }
 
-    const value = column.key
-      ? record?.[column.key]
-      : null;
+    const value = record?.[column.key];
 
-    return value === undefined || value === null || value === ""
+    return value === null ||
+      value === undefined ||
+      value === ""
       ? "—"
       : value;
   };
 
-  const hasToolbar = showSearch || (showRefresh && onRefresh);
+  const hasToolbar =
+    showSearch || (showRefresh && onRefresh);
 
   return (
     <section className={`management-table-card ${className}`}>
@@ -170,7 +169,7 @@ function ManagementTable({
               <tr>
                 {columns.map((column) => (
                   <th
-                    key={column.key || column.renderKey}
+                    key={column.key}
                     className={column.className || ""}
                     style={
                       column.width
@@ -189,7 +188,7 @@ function ManagementTable({
                 <tr key={getRowKey(record, index)}>
                   {columns.map((column) => (
                     <td
-                      key={column.key || column.renderKey}
+                      key={column.key}
                       className={column.cellClassName || ""}
                     >
                       {renderCell(column, record, index)}
@@ -214,7 +213,9 @@ function ManagementTable({
             <button
               type="button"
               onClick={() =>
-                onPageChange?.(Math.max(1, currentPage - 1))
+                onPageChange?.(
+                  Math.max(1, currentPage - 1)
+                )
               }
               disabled={loading || currentPage <= 1}
               aria-label="Previous page"
@@ -231,7 +232,10 @@ function ManagementTable({
               type="button"
               onClick={() =>
                 onPageChange?.(
-                  Math.min(safeTotalPages, currentPage + 1)
+                  Math.min(
+                    safeTotalPages,
+                    currentPage + 1
+                  )
                 )
               }
               disabled={

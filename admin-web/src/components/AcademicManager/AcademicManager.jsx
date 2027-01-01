@@ -1,12 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  Plus,
-  Pencil,
-  Trash2,
-  Layers3,
-  Check,
-  Save,
-} from "lucide-react";
+import { Layers3, Pencil, Plus, Trash2 } from "lucide-react";
 
 import {
   getAcademicRecords,
@@ -17,40 +10,48 @@ import {
   deleteAcademicRecord,
 } from "../../services/academicService";
 
-import FloatingField from "../FloatingField/FloatingField";
-import FilterSelect from "../Filters/FilterSelect";
 import RegistrationForm from "../Forms/RegistrationForm";
 import ManagementTable from "../Tables/ManagmentTable";
+import FilterSelect from "../Filters/FilterSelect";
+import FilterChips from "../Filters/FilterChips";
 
 import "./AcademicManager.css";
 
 function AcademicManager({ config }) {
-  const emptyRecord = useCallback(
+  const pageSize = 10;
+  const filterConfig = config.filters || {};
+  const primaryFilter = filterConfig.primary;
+  const secondaryFilter = filterConfig.secondary;
+
+  const createEmptyRecord = useCallback(
     () =>
       Object.fromEntries(
-        config.fields.map((field) => [field.key, ""])
+        config.fields.map((field) => [
+          field.key,
+          field.defaultValue ?? "",
+        ])
       ),
     [config.fields]
   );
 
   const [records, setRecords] = useState([]);
   const [lookups, setLookups] = useState({});
+
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
 
-  const pageSize = 10;
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const [search, setSearch] = useState("");
+  const [primaryValue, setPrimaryValue] = useState("");
+  const [secondaryValue, setSecondaryValue] = useState("");
 
-  const [form, setForm] = useState(emptyRecord);
-  const [bulkRows, setBulkRows] = useState(() => [emptyRecord()]);
+  const [form, setForm] = useState(createEmptyRecord);
+  const [bulkRows, setBulkRows] = useState([
+    createEmptyRecord(),
+  ]);
 
   const [mode, setMode] = useState("single");
   const [editingID, setEditingID] = useState(null);
   const [formOpen, setFormOpen] = useState(false);
-
-  const [search, setSearch] = useState("");
-  const [selectedFaculty, setSelectedFaculty] = useState("");
-  const [selectedSchool, setSelectedSchool] = useState("");
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -58,28 +59,74 @@ function AcademicManager({ config }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  const filterConfig = config.filters || {};
-  const filterType = filterConfig.type || "";
-
-  const facultyLookupKey =
-    filterConfig.facultyLookupKey || "faculties";
-
-  const schoolLookupKey =
-    filterConfig.schoolLookupKey || "schools";
-
-  const faculties = lookups[facultyLookupKey] || [];
-  const schools = lookups[schoolLookupKey] || [];
-
-  const visibleSchools = useMemo(
-    () =>
-      selectedFaculty
-        ? schools.filter(
-            (school) =>
-              String(school.parentID) === String(selectedFaculty)
-          )
-        : schools,
-    [schools, selectedFaculty]
+  const totalPages = Math.max(
+    1,
+    Math.ceil(total / pageSize)
   );
+
+  const faculties = lookups.faculties || [];
+  const schools = lookups.schools || [];
+  const departments = lookups.departments || [];
+  const courses = lookups.courses || [];
+
+  const visibleSchools = useMemo(() => {
+    if (
+      primaryFilter?.key !== "facultyID" ||
+      !primaryValue
+    ) {
+      return schools;
+    }
+
+    return schools.filter(
+      (school) =>
+        String(school.parentID) === String(primaryValue)
+    );
+  }, [schools, primaryFilter, primaryValue]);
+
+  const visibleCourses = useMemo(() => {
+    if (
+      primaryFilter?.key !== "schoolID" ||
+      !primaryValue
+    ) {
+      return courses;
+    }
+
+    const departmentIDs = departments
+      .filter(
+        (department) =>
+          String(department.parentID) ===
+          String(primaryValue)
+      )
+      .map((department) => String(department.value));
+
+    return courses.filter((course) =>
+      departmentIDs.includes(String(course.parentID))
+    );
+  }, [
+    courses,
+    departments,
+    primaryFilter,
+    primaryValue,
+  ]);
+
+  const secondaryOptions = useMemo(() => {
+    if (!secondaryFilter) return [];
+
+    if (secondaryFilter.optionsKey === "schools") {
+      return visibleSchools;
+    }
+
+    if (secondaryFilter.optionsKey === "courses") {
+      return visibleCourses;
+    }
+
+    return lookups[secondaryFilter.optionsKey] || [];
+  }, [
+    secondaryFilter,
+    visibleSchools,
+    visibleCourses,
+    lookups,
+  ]);
 
   const loadRecords = useCallback(async () => {
     try {
@@ -91,40 +138,65 @@ function AcademicManager({ config }) {
         search,
       };
 
-      if (filterType === "faculty-chips" && selectedFaculty) {
-        params[filterConfig.param || "facultyID"] = selectedFaculty;
+      /*
+       * A school filter uses facultyID directly.
+       * A class filter uses schoolID directly.
+       * Department/course faculty selection is used
+       * to narrow the school chips, not as an API filter.
+       */
+      if (
+        primaryFilter?.key &&
+        primaryValue &&
+        (
+          primaryFilter.key === "schoolID" ||
+          !secondaryFilter
+        )
+      ) {
+        params[primaryFilter.key] = primaryValue;
       }
 
-      if (filterType === "faculty-school" && selectedSchool) {
-        params[filterConfig.schoolParam || "schoolID"] =
-          selectedSchool;
+      const secondaryParam =
+        filterConfig.queryParams?.secondary ||
+        secondaryFilter?.param;
+
+      if (
+        secondaryParam &&
+        secondaryValue
+      ) {
+        params[secondaryParam] = secondaryValue;
       }
 
-      const response = await getAcademicRecords(config, params);
+      const response = await getAcademicRecords(
+        config,
+        params
+      );
+
       const loadedRecords = response.data || [];
 
       setRecords(loadedRecords);
       setTotal(
-        response.pagination?.total ?? loadedRecords.length
+        response.pagination?.total ??
+        loadedRecords.length
       );
+
       setError("");
     } catch (requestError) {
       setError(
         requestError.response?.data?.message ||
-          `Could not load ${config.plural.toLowerCase()}.`
+        `Could not load ${config.plural.toLowerCase()}.`
       );
     } finally {
       setLoading(false);
     }
   }, [
     config,
-    filterType,
-    filterConfig.param,
-    filterConfig.schoolParam,
-    search,
-    selectedFaculty,
-    selectedSchool,
     page,
+    search,
+    primaryFilter,
+    primaryValue,
+    secondaryFilter,
+    secondaryValue,
+    filterConfig.queryParams,
   ]);
 
   const loadLookups = useCallback(async () => {
@@ -134,22 +206,22 @@ function AcademicManager({ config }) {
     } catch (requestError) {
       setError(
         requestError.response?.data?.message ||
-          "Could not load the related academic records."
+        "Could not load the related academic records."
       );
     }
   }, [config]);
-
-  useEffect(() => {
-    loadRecords();
-  }, [loadRecords]);
 
   useEffect(() => {
     loadLookups();
   }, [loadLookups]);
 
   useEffect(() => {
+    loadRecords();
+  }, [loadRecords]);
+
+  useEffect(() => {
     setPage(1);
-  }, [search, selectedFaculty, selectedSchool]);
+  }, [search, primaryValue, secondaryValue]);
 
   useEffect(() => {
     if (page > totalPages) {
@@ -168,23 +240,9 @@ function AcademicManager({ config }) {
     }));
   };
 
-  const updateBulkRow = (index, key, value) => {
-    const normalized = key.endsWith("ID")
-      ? String(value).toUpperCase()
-      : value;
-
-    setBulkRows((previous) =>
-      previous.map((row, rowIndex) =>
-        rowIndex === index
-          ? { ...row, [key]: normalized }
-          : row
-      )
-    );
-  };
-
   const closeForm = () => {
-    setForm(emptyRecord());
-    setBulkRows([emptyRecord()]);
+    setForm(createEmptyRecord());
+    setBulkRows([createEmptyRecord()]);
     setEditingID(null);
     setMode("single");
     setFormOpen(false);
@@ -192,8 +250,8 @@ function AcademicManager({ config }) {
   };
 
   const openCreateForm = () => {
-    setForm(emptyRecord());
-    setBulkRows([emptyRecord()]);
+    setForm(createEmptyRecord());
+    setBulkRows([createEmptyRecord()]);
     setEditingID(null);
     setMode("single");
     setError("");
@@ -202,9 +260,6 @@ function AcademicManager({ config }) {
   };
 
   const startEdit = (record) => {
-    setMode("single");
-    setEditingID(record[config.idKey]);
-
     setForm(
       Object.fromEntries(
         config.fields.map((field) => [
@@ -214,6 +269,8 @@ function AcademicManager({ config }) {
       )
     );
 
+    setEditingID(record[config.idKey]);
+    setMode("edit");
     setError("");
     setNotice("");
     setFormOpen(true);
@@ -242,14 +299,17 @@ function AcademicManager({ config }) {
 
         setNotice(
           response.message ||
-            `${config.singular} updated successfully.`
+          `${config.singular} updated successfully.`
         );
       } else {
-        response = await createAcademicRecord(config, payload);
+        response = await createAcademicRecord(
+          config,
+          payload
+        );
 
         setNotice(
           response.message ||
-            `${config.singular} created successfully.`
+          `${config.singular} created successfully.`
         );
       }
 
@@ -258,8 +318,8 @@ function AcademicManager({ config }) {
     } catch (requestError) {
       setError(
         requestError.response?.data?.message ||
-          requestError.response?.data?.error ||
-          "Could not save this record."
+        requestError.response?.data?.error ||
+        "Could not save this record."
       );
     } finally {
       setSaving(false);
@@ -279,7 +339,9 @@ function AcademicManager({ config }) {
     );
 
     if (!rows.length) {
-      setError("Enter at least one record before submitting.");
+      setError(
+        "Enter at least one record before submitting."
+      );
       return;
     }
 
@@ -293,7 +355,7 @@ function AcademicManager({ config }) {
 
       setNotice(
         response.message ||
-          "Bulk creation completed successfully."
+        "Bulk creation completed successfully."
       );
 
       closeForm();
@@ -301,8 +363,8 @@ function AcademicManager({ config }) {
     } catch (requestError) {
       setError(
         requestError.response?.data?.message ||
-          requestError.response?.data?.error ||
-          "Bulk creation failed. Please check your records."
+        requestError.response?.data?.error ||
+        "Bulk creation failed. Please check your records."
       );
     } finally {
       setSaving(false);
@@ -313,208 +375,116 @@ function AcademicManager({ config }) {
     const id = record[config.idKey];
     const name = record[config.nameKey];
 
-    if (
-      !window.confirm(
-        `Are you sure you want to delete ${name} (${id})?`
-      )
-    ) {
-      return;
-    }
+    const confirmed = window.confirm(
+      `Are you sure you want to delete ${name} (${id})?`
+    );
+
+    if (!confirmed) return;
 
     setError("");
     setNotice("");
 
     try {
-      const response = await deleteAcademicRecord(config, id);
+      const response = await deleteAcademicRecord(
+        config,
+        id
+      );
 
       setNotice(
         response.message ||
-          `${config.singular} deleted successfully.`
+        `${config.singular} deleted successfully.`
       );
 
       await loadRecords();
     } catch (requestError) {
       setError(
         requestError.response?.data?.message ||
-          "Could not delete this record. It may still have linked records."
+        "Could not delete this record. It may still have linked records."
       );
     }
   };
 
-  const getOptions = (field) => {
-    if (field.optionsKey) {
-      return lookups[field.optionsKey] || [];
-    }
-
-    return field.options || [];
-  };
-
-  const renderFields = (
-    values,
-    onUpdate,
-    isEditing = false
-  ) =>
-    config.fields.map((field) => (
-      <FloatingField
-        key={field.key}
-        label={field.label}
-        type={field.type || "text"}
-        value={values[field.key] ?? ""}
-        onChange={(value) => onUpdate(field.key, value)}
-        required={field.required}
-        disabled={isEditing && field.key === config.idKey}
-        options={getOptions(field)}
-        name={field.key}
-      />
-    ));
-
-  const renderFacultyChips = () => (
-    <section className="academic-filter-section">
-      <div className="academic-filter-label">
-        Filter by faculty
-      </div>
-
-      <div className="academic-chip-row">
+  const cellRenderers = {
+    actions: (record) => (
+      <div className="academic-row-actions">
         <button
           type="button"
-          className={`academic-filter-chip ${
-            selectedFaculty === "" ? "selected" : ""
-          }`}
-          onClick={() => setSelectedFaculty("")}
+          className="edit-action"
+          onClick={() => startEdit(record)}
+          title="Edit record"
+          aria-label={`Edit ${record[config.nameKey]}`}
         >
-          {selectedFaculty === "" && <Check size={14} />}
-          All faculties
+          <Pencil size={16} />
         </button>
 
-        {faculties.map((faculty) => {
-          const value = String(faculty.value);
-          const selected = selectedFaculty === value;
-
-          return (
-            <button
-              type="button"
-              key={value}
-              className={`academic-filter-chip ${
-                selected ? "selected" : ""
-              }`}
-              onClick={() => setSelectedFaculty(value)}
-            >
-              {selected && <Check size={14} />}
-              {faculty.name}
-            </button>
-          );
-        })}
+        <button
+          type="button"
+          className="delete-action"
+          onClick={() => handleDelete(record)}
+          title="Delete record"
+          aria-label={`Delete ${record[config.nameKey]}`}
+        >
+          <Trash2 size={16} />
+        </button>
       </div>
-    </section>
-  );
-
-  const renderFacultySchoolFilters = () => (
-    <section className="academic-filter-section academic-department-filters">
-      <div className="academic-faculty-filter">
-        <FilterSelect
-          label="Faculty"
-          value={selectedFaculty}
-          onChange={(value) => {
-            setSelectedFaculty(value);
-            setSelectedSchool("");
-          }}
-          options={[
-            { value: "", label: "All faculties" },
-            ...faculties.map((faculty) => ({
-              value: String(faculty.value),
-              label: faculty.name,
-            })),
-          ]}
-        />
-      </div>
-
-      <div className="academic-school-filter">
-        <div className="academic-filter-label">
-          Schools
-        </div>
-
-        <div className="academic-chip-row">
-          <button
-            type="button"
-            className={`academic-filter-chip ${
-              selectedSchool === "" ? "selected" : ""
-            }`}
-            onClick={() => setSelectedSchool("")}
-          >
-            {selectedSchool === "" && <Check size={14} />}
-            All schools
-          </button>
-
-          {visibleSchools.map((school) => {
-            const value = String(school.value);
-            const selected = selectedSchool === value;
-
-            return (
-              <button
-                type="button"
-                key={value}
-                className={`academic-filter-chip ${
-                  selected ? "selected" : ""
-                }`}
-                onClick={() => setSelectedSchool(value)}
-              >
-                {selected && <Check size={14} />}
-                {school.name}
-              </button>
-            );
-          })}
-
-          {visibleSchools.length === 0 && (
-            <span className="academic-no-schools">
-              No schools found for this faculty.
-            </span>
-          )}
-        </div>
-      </div>
-    </section>
-  );
-
-  const tableColumns = [
-    ...config.tableColumns.map((column) => ({
-      key: column.key,
-      label: column.label,
-      render: (record) => record[column.key] || "—",
-    })),
-    {
-      key: "actions",
-      label: "Actions",
-      className: "actions-column",
-      render: (record) => (
-        <div className="academic-row-actions">
-          <button
-            type="button"
-            className="edit-action"
-            onClick={() => startEdit(record)}
-            title="Edit record"
-            aria-label={`Edit ${record[config.nameKey]}`}
-          >
-            <Pencil size={16} />
-          </button>
-
-          <button
-            type="button"
-            className="delete-action"
-            onClick={() => handleDelete(record)}
-            title="Delete record"
-            aria-label={`Delete ${record[config.nameKey]}`}
-          >
-            <Trash2 size={16} />
-          </button>
-        </div>
-      ),
-    },
-  ];
+    ),
+  };
 
   const tablePagination = {
     page,
     limit: pageSize,
     total,
     totalPages,
+  };
+
+  const renderFilters = () => {
+    if (!primaryFilter && !secondaryFilter) {
+      return null;
+    }
+
+    const primaryOptions =
+      lookups[primaryFilter?.optionsKey] || [];
+
+    return (
+      <div className="academic-department-filters">
+        {primaryFilter && (
+          <div className="academic-faculty-filter">
+            <FilterSelect
+              label={primaryFilter.label}
+              value={primaryValue}
+              placeholder={`All ${primaryFilter.label.replace(
+                /^Filter by /i,
+                ""
+              ).toLowerCase()}`}
+              options={primaryOptions.map((option) => ({
+                value: String(option.value),
+                label: option.label,
+              }))}
+              onChange={(value) => {
+                setPrimaryValue(value);
+                setSecondaryValue("");
+              }}
+            />
+          </div>
+        )}
+
+        {secondaryFilter && (
+          <div className="academic-school-filter">
+            <FilterChips
+              label={secondaryFilter.label}
+              value={secondaryValue}
+              options={secondaryOptions.map((option) => ({
+                value: String(option.value),
+                label: option.name || option.label,
+              }))}
+              allLabel={secondaryFilter.allLabel || "All"}
+              emptyMessage="No related records found."
+              onChange={setSecondaryValue}
+            />
+          </div>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -542,7 +512,10 @@ function AcademicManager({ config }) {
       {error && (
         <div className="academic-alert error-alert" role="alert">
           <span>{error}</span>
-          <button type="button" onClick={() => setError("")}>
+          <button
+            type="button"
+            onClick={() => setError("")}
+          >
             ×
           </button>
         </div>
@@ -551,7 +524,10 @@ function AcademicManager({ config }) {
       {notice && (
         <div className="academic-alert success-alert" role="status">
           <span>{notice}</span>
-          <button type="button" onClick={() => setNotice("")}>
+          <button
+            type="button"
+            onClick={() => setNotice("")}
+          >
             ×
           </button>
         </div>
@@ -562,27 +538,20 @@ function AcademicManager({ config }) {
           title={`Registered ${config.plural.toLowerCase()}`}
           description="Search, filter, edit or remove existing records."
           records={records}
-          columns={tableColumns}
+          columns={config.tableColumns}
+          cellRenderers={cellRenderers}
           loading={loading}
           search={search}
           onSearchChange={setSearch}
           onRefresh={loadRecords}
           rowKey={config.idKey}
           pagination={tablePagination}
-          onPageChange={(nextPage) =>
+          onPageChange={(nextPage) => {
             setPage(
               Math.max(1, Math.min(totalPages, nextPage))
-            )
-          }
-          filters={
-            <>
-              {filterType === "faculty-chips" &&
-                renderFacultyChips()}
-
-              {filterType === "faculty-school" &&
-                renderFacultySchoolFilters()}
-            </>
-          }
+            );
+          }}
+          filters={renderFilters()}
           actions={
             <button
               type="button"
@@ -599,7 +568,13 @@ function AcademicManager({ config }) {
         />
       ) : (
         <RegistrationForm
-          eyebrow="ACADEMIC MANAGEMENT"
+          config={config}
+          variant={mode}
+          values={form}
+          onChange={updateForm}
+          rows={bulkRows}
+          onRowsChange={setBulkRows}
+          lookups={lookups}
           title={
             editingID !== null
               ? `Edit ${config.singular}`
@@ -610,8 +585,21 @@ function AcademicManager({ config }) {
               ? `Update the selected ${config.singular.toLowerCase()} details.`
               : `Enter the details to create a ${config.singular.toLowerCase()}.`
           }
+          eyebrow="ACADEMIC MANAGEMENT"
           backLabel={`Back to ${config.plural}`}
           onBack={closeForm}
+          onSubmit={handleSingleSubmit}
+          onCancel={closeForm}
+          saving={saving}
+          error={error}
+          notice={notice}
+          submitLabel={
+            editingID !== null
+              ? "Save changes"
+              : mode === "bulk"
+                ? "Create all records"
+                : `Create ${config.singular}`
+          }
           showModeTabs={editingID === null}
           mode={mode}
           onModeChange={setMode}
@@ -620,122 +608,7 @@ function AcademicManager({ config }) {
             { value: "bulk", label: "Bulk creation" },
           ]}
           className="academic-shared-form"
-        >
-          {mode === "single" || editingID !== null ? (
-            <form
-              className="academic-inline-form-body"
-              onSubmit={handleSingleSubmit}
-            >
-              <div className="academic-form-section-heading">
-                <h3>{config.singular} information</h3>
-                <p>Complete the fields marked as required.</p>
-              </div>
-
-              <div className="academic-fields-grid">
-                {renderFields(
-                  form,
-                  updateForm,
-                  editingID !== null
-                )}
-              </div>
-
-              <div className="academic-form-actions">
-                <button
-                  className="academic-primary-button"
-                  type="submit"
-                  disabled={saving}
-                >
-                  <Save size={16} />
-                  {saving
-                    ? "Saving..."
-                    : editingID !== null
-                      ? "Save changes"
-                      : `Create ${config.singular}`}
-                </button>
-
-                <button
-                  className="academic-secondary-button"
-                  type="button"
-                  onClick={closeForm}
-                  disabled={saving}
-                >
-                  Cancel
-                </button>
-              </div>
-            </form>
-          ) : (
-            <form
-              className="academic-inline-form-body"
-              onSubmit={handleBulkSubmit}
-            >
-              <div className="academic-form-section-heading">
-                <h3>Bulk creation</h3>
-                <p>
-                  Add multiple records and submit them together.
-                </p>
-              </div>
-
-              <div className="bulk-records">
-                {bulkRows.map((row, index) => (
-                  <div className="bulk-record" key={index}>
-                    <div className="bulk-record-heading">
-                      <strong>Record {index + 1}</strong>
-
-                      {bulkRows.length > 1 && (
-                        <button
-                          type="button"
-                          className="bulk-remove"
-                          onClick={() =>
-                            setBulkRows((previous) =>
-                              previous.filter(
-                                (_, rowIndex) => rowIndex !== index
-                              )
-                            )
-                          }
-                        >
-                          <Trash2 size={15} />
-                          Remove
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="academic-fields-grid">
-                      {renderFields(row, (key, value) =>
-                        updateBulkRow(index, key, value)
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="academic-form-actions">
-                <button
-                  type="button"
-                  className="academic-secondary-button"
-                  onClick={() =>
-                    setBulkRows((previous) => [
-                      ...previous,
-                      emptyRecord(),
-                    ])
-                  }
-                  disabled={saving}
-                >
-                  <Plus size={16} />
-                  Add another row
-                </button>
-
-                <button
-                  className="academic-primary-button"
-                  type="submit"
-                  disabled={saving}
-                >
-                  <Layers3 size={16} />
-                  {saving ? "Creating..." : "Create all records"}
-                </button>
-              </div>
-            </form>
-          )}
-        </RegistrationForm>
+        />
       )}
     </div>
   );
