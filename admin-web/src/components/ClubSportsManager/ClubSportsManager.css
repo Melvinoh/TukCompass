@@ -81,6 +81,49 @@
     border-color: #ccebd4;
 }
 
+/* Club and sport table images */
+.cs-table-profile {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--primary-light);
+  color: var(--primary);
+}
+
+.cs-table-profile img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.cs-table-cover {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100px;
+  height: 48px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.cs-table-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+
+
 .dark-theme .cs-alert-error {
     background: #3a211f;
     color: #ffaaa2;

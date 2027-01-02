@@ -1,6 +1,9 @@
-@import "../AcademicManager/AcademicManager.css";
-
-/* People manager page */
+/* =========================================
+   PEOPLE MANAGEMENT
+   Module-specific styles only.
+   Shared form, table and filters are styled
+   by their reusable component stylesheets.
+========================================= */
 
 .people-management {
   width: 100%;
@@ -9,105 +12,21 @@
 
 .people-management .academic-heading-icon {
   display: flex;
-  padding:10px;
-  gap:5px;
   align-items: center;
+  gap: 5px;
+  padding: 10px;
   border: 1px solid var(--academic-border);
   border-radius: 13px;
   background: var(--academic-sage);
   color: var(--academic-forest);
 }
 
-.people-management .academic-toolbar, 
-.academic-icon {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 14px;
-  margin: 20px 0;
-}
-
-.people-management .academic-toolbar-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 9px;
-}
-
-.people-management .academic-toolbar-actions button,
-.people-management .academic-form-actions button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 39px;
-  padding: 0 14px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  font-family: inherit;
+.people-created-id {
+  margin-top: 6px;
   font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: 0.18s ease;
 }
 
-.people-management button:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-/* Form fields */
-
-.people-management .academic-fields-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 17px;
-}
-
-.people-management .academic-form-section {
-  margin-bottom: 25px;
-}
-
-.people-management .academic-form-section-heading {
-  margin-bottom: 17px;
-}
-
-.people-management .academic-form-section-heading h3 {
-  margin: 0 0 5px;
-}
-
-.people-management .academic-form-section-heading p {
-  margin: 0;
-}
-
-.people-management .academic-form-note,
-.people-management .academic-field-hint {
-  margin-top: 12px;
-  color: var(--academic-muted);
-  font-size: 11px;
-  line-height: 1.6;
-}
-
-.people-management .academic-form-note {
-  padding: 11px 13px;
-  border: 1px solid var(--academic-border);
-  border-radius: 8px;
-  background: var(--academic-sage);
-}
-
-/* Form actions */
-
-.people-management .academic-form-actions {
-  display: flex;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding-top: 18px;
-  border-top: 1px solid var(--academic-border);
-}
-
-/* CSV import */
+/* CSV import-specific content */
 
 .people-csv-panel {
   display: flex;
@@ -160,14 +79,17 @@
   gap: 7px;
   min-height: 36px;
   padding: 0 12px;
+  border: 1px solid var(--academic-border);
   border-radius: 7px;
+  background: var(--surface);
+  color: var(--academic-forest);
   font-family: inherit;
   font-size: 11px;
   font-weight: 700;
   cursor: pointer;
 }
 
-/* Bulk records */
+/* Bulk-specific toolbar */
 
 .people-bulk-toolbar {
   display: flex;
@@ -224,9 +146,9 @@
 
 .people-bulk-record-heading button {
   display: grid;
+  place-items: center;
   width: 31px;
   height: 31px;
-  place-items: center;
   border: 1px solid var(--academic-border);
   border-radius: 7px;
   background: var(--academic-sage);
@@ -234,23 +156,9 @@
   cursor: pointer;
 }
 
-.people-created-id {
-  margin-top: 6px;
-  font-size: 12px;
-}
-
-/* Existing people table integration */
-
-.people-management .people-list-card {
-  margin-top: 0;
-}
-
-.people-management .people-table-wrap {
-  overflow-x: auto;
-}
-
-.people-management .people-table {
-  min-width: 650px;
+.people-management button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 /* Alerts */
@@ -264,52 +172,15 @@
 
 .people-management .academic-alert button {
   display: grid;
+  flex: 0 0 auto;
   width: 25px;
   height: 25px;
-  flex: 0 0 auto;
   margin-left: auto;
   place-items: center;
   border: 0;
   background: transparent;
   color: inherit;
   cursor: pointer;
-}
-
-/* Dark theme */
-
-.dark-theme .people-management .people-csv-panel {
-  background: #1b2a20;
-  border-color: var(--border);
-}
-
-.dark-theme .people-management .people-csv-description {
-  color: #d7f2dd;
-}
-
-.dark-theme .people-management .people-bulk-record {
-  background: #1b2a20;
-  border-color: var(--border);
-}
-
-.dark-theme .people-management .people-bulk-record-heading {
-  color: var(--text);
-}
-
-.dark-theme .people-management .people-bulk-toolbar button {
-  background: #202e24;
-  border-color: var(--border);
-  color: var(--text);
-}
-
-.dark-theme .people-management .people-bulk-record-heading button {
-  background: #26382b;
-  border-color: var(--border);
-}
-
-.dark-theme .people-management .academic-form-note {
-  background: #20372a;
-  border-color: var(--border);
-  color: #c4d6c8;
 }
 
 /* Loading icon */
@@ -324,29 +195,41 @@
   animation: people-manager-spin 1s linear infinite;
 }
 
-/* Mobile layout */
+/* Dark theme */
+
+.dark-theme .people-csv-panel {
+  background: #1b2a20;
+  border-color: var(--border);
+}
+
+.dark-theme .people-csv-description {
+  color: #d7f2dd;
+}
+
+.dark-theme .people-bulk-record {
+  background: #1b2a20;
+  border-color: var(--border);
+}
+
+.dark-theme .people-bulk-record-heading {
+  color: var(--text);
+}
+
+.dark-theme .people-bulk-toolbar button,
+.dark-theme .people-csv-actions button {
+  background: #202e24;
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.dark-theme .people-bulk-record-heading button {
+  background: #26382b;
+  border-color: var(--border);
+}
+
+/* Mobile */
 
 @media (max-width: 650px) {
-  .people-management .academic-fields-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .people-management .academic-toolbar {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .people-management .academic-toolbar-actions {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    width: 100%;
-  }
-
-  .people-management .academic-toolbar-actions button {
-    padding: 0 8px;
-    font-size: 11px;
-  }
-
   .people-csv-panel {
     align-items: stretch;
     flex-direction: column;
@@ -360,14 +243,5 @@
   .people-csv-actions button {
     padding: 0 7px;
     font-size: 10px;
-  }
-
-  .people-management .academic-form-actions {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .people-management .academic-form-actions button {
-    padding: 0 8px;
   }
 }

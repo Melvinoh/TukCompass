@@ -207,9 +207,30 @@
   min-width: 0;
 }
 
+
+.academic-department-filters {
+  display: grid;
+  grid-template-columns: minmax(180px, 0.8fr) minmax(0, 2fr);
+  align-items: start;
+  gap: 22px;
+  width: 100%;
+}
+
+.academic-faculty-filter,
+.academic-school-filter {
+  min-width: 0;
+}
+
+@media (max-width: 650px) {
+  .academic-department-filters {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+}
+
 .academic-filter-select {
   width: 100%;
-  height: 38px;
+  height: 20px;
   appearance: none;
   padding: 0 36px 0 11px;
   border: 1px solid var(--academic-border);

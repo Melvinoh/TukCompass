@@ -384,6 +384,33 @@ function ClubSportsManager({ type }) {
   };
 
   const cellRenderers = {
+    profile: (record) => (
+      <div className="cs-table-profile">
+        {record.profileURL ? (
+          <img
+            src={record.profileURL}
+            alt={`${record.name} profile`}
+            loading="lazy"
+          />
+        ) : (
+          <UserRound size={19} />
+        )}
+      </div>
+    ),
+    
+    cover: (record) => (
+      <div className="cs-table-cover">
+        {record.coverURL ? (
+          <img
+            src={record.coverURL}
+            alt={`${record.name} cover`}
+            loading="lazy"
+          />
+        ) : (
+          <span>No cover</span>
+        )}
+      </div>
+    ),  
     actions: (record) => (
       <div className="cs-record-actions">
         <button

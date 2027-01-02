@@ -105,32 +105,40 @@ const createClubSportsConfig = (singular) => ({
   ],
 
   tableColumns: [
-    {
-      key: "clubSportsID",
-      label: `${singular} ID`,
-    },
-    {
-      key: "name",
-      label: "Name",
-    },
-    {
-      key: "patron",
-      label: "Patron",
-    },
-    {
-      key: "memberCount",
-      label: "Members",
-    },
-    {
-      key: "description",
-      label: "Description",
-    },
-    {
-      key: "actions",
-      label: "Actions",
-      renderKey: "actions",
-    },
-  ],
+  {
+    key: "profileURL",
+    label: "Profile",
+    renderKey: "profile",
+    width: "90px",
+  },
+  {
+    key: "name",
+    label: "Name",
+  },
+  {
+    key: "patron",
+    label: "Patron",
+  },
+  {
+    key: "memberCount",
+    label: "Members",
+  },
+  {
+    key: "description",
+    label: "Description",
+  },
+  {
+    key: "actions",
+    label: "Actions",
+    renderKey: "actions",
+  },
+  {
+    key: "coverURL",
+    label: "Cover image",
+    renderKey: "cover",
+    width: "120px",
+  },
+],
 });
 
 export const clubSportsConfig = {
