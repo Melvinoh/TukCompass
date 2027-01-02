@@ -5,6 +5,8 @@ import { ChatMessage } from "../../modules/chats/messages.js";
 import { cloudinary } from "../../config/cloudinary.js";
 import { User } from "../../modules/Users.js";
 
+import {resolveChatForMessage} from "../../middlewares/chatService.js";
+
 // ---------- Status helpers ----------
 
 const toMs = (d) => (d ? new Date(d).getTime() : 0);
@@ -83,172 +85,175 @@ export const markDeliveredForUser = async (io, userID) => {
   }
 };
 
-// ---------- Chat creation ----------
-
-async function createChat(senderID, receiverID, type, chatName, chatAvatar) {
-  let chat = null;
-
-  if (type === "private" && senderID && receiverID) {
-    const userChats = await ChatMember.findAll({
-      where: { userID: senderID }
-    });
-
-    const chatIDs = userChats.map(c => c.chatID);
-
-    const chatsWithBoth = await ChatMember.findOne({
-      where: {
-        chatID: chatIDs,
-        userID: receiverID
-      },
-      include: [{
-        model: Chats,
-        attributes: ["chatID"],
-        where: { type: type }
-      }]
-    });
-
-    if (chatsWithBoth) {
-      chat = chatsWithBoth;
-    }
-
-    if (!chat) {
-      const transaction = await Chats.sequelize.transaction();
-
-      try {
-        const newChat = await Chats.create({
-          type: type,
-          chatName: type == "group" ? chatName : null,
-          chatAvatar: type == "group" ? chatAvatar : null,
-        }, { transaction });
-
-        const membersToAdd = [
-          { chatID: newChat.chatID, userID: senderID },
-          { chatID: newChat.chatID, userID: receiverID },
-        ];
-
-        await ChatMember.bulkCreate(membersToAdd, { transaction });
-        await transaction.commit();
-
-        chat = newChat;
-      } catch (error) {
-        await transaction.rollback();
-        console.error("Error creating chat:", error);
-      }
-    }
-  }
-  return chat;
-}
-
 // ---------- Send ----------
 
 export const sendMessage = async (req, res) => {
-  try {
-    const { receiverID, type, message, chatName, chatAvatar } = req.body;
+    try {
+        const {
+            receiverID,
+            chatID,
+            message
+        } = req.body;
 
-    const senderID = req.user.userID;
-    const file = req.file;
+        const senderID = req.user.userID;
+        const file = req.file;
 
-    const chat = await createChat(senderID, receiverID, type, chatName, chatAvatar);
+        if (!String(message || "").trim() && !file) {
+            return res.status(400).json({
+                message: "Enter a message or attach a file."
+            });
+        }
 
-    if (!chat) {
-      return res.status(404).json({ message: "Chat not found or could not be created" });
+        // A receiverID starts/retrieves a permitted private chat.
+        // A chatID sends to a chat where the sender is already a member.
+        const chat = await resolveChatForMessage({
+            userID: senderID,
+            chatID,
+            receiverID
+        });
+
+        let mediaUrl = null;
+        let mediaType = "none";
+
+        if (file) {
+            mediaType = getMediaType(file.originalname);
+
+            const uploaded = await cloudinary.uploader.upload(
+                file.path,
+                {
+                    resource_type:
+                        mediaType === "video" ? "video" : "auto",
+                    folder: "chat_media",
+                    public_id: file.originalname
+                        .split(".")[0]
+                        .replace(/\s+/g, "_")
+                        .replace(/[^a-zA-Z0-9_-]/g, "")
+                }
+            );
+
+            mediaUrl = uploaded.secure_url;
+        }
+
+        const newMessage = await ChatMessage.create({
+            chatID: chat.chatID,
+            messageContent:
+                String(message || "").trim() ||
+                (file ? file.originalname : ""),
+            mediaUrl,
+            mediaType,
+            senderID
+        });
+
+        await Chats.update(
+            { updatedAt: new Date() },
+            { where: { chatID: chat.chatID } }
+        );
+
+        const userDet = await User.findByPk(senderID, {
+            attributes: [
+                "userID",
+                "fname",
+                "sname",
+                "profileUrl"
+            ]
+        });
+
+        newMessage.dataValues.senderName =
+            `${userDet.fname} ${userDet.sname}`;
+
+        newMessage.dataValues.profileUrl =
+            userDet.profileUrl;
+
+        newMessage.dataValues.status = "sent";
+
+        // Sending a message also marks earlier messages as read.
+        await markRead(req.io, chat.chatID, senderID);
+
+        // Update devices currently viewing this chat.
+        req.io.to(chat.chatID).emit("new_message", {
+            newMessage
+        });
+
+        // Update the chat list for every member.
+        const members = await ChatMember.findAll({
+            where: { chatID: chat.chatID },
+            attributes: ["userID"]
+        });
+
+        const chatUpdate = {
+            chatID: chat.chatID,
+            message: newMessage.messageContent || "",
+            lastMessageTime: new Date(
+                newMessage.createdAt
+            ).toISOString(),
+            senderID,
+            senderName: newMessage.dataValues.senderName
+        };
+
+        members.forEach((member) => {
+            req.io.to(`user:${member.userID}`).emit(
+                "chat_updated",
+                chatUpdate
+            );
+        });
+
+        // Update delivery status for connected recipients.
+        const onlineRecipients = members
+            .map((member) => member.userID)
+            .filter((id) => id !== senderID)
+            .filter((id) =>
+                req.io.sockets.adapter.rooms.has(`user:${id}`)
+            );
+
+        if (onlineRecipients.length) {
+            const deliveredAt = new Date();
+
+            await ChatMember.update(
+                { lastDeliveredAt: deliveredAt },
+                {
+                    where: {
+                        chatID: chat.chatID,
+                        userID: {
+                            [Op.in]: onlineRecipients
+                        }
+                    }
+                }
+            );
+
+            req.io.to(`user:${senderID}`).emit(
+                "messages_delivered",
+                {
+                    chatID: chat.chatID,
+                    userID: onlineRecipients[0],
+                    at: deliveredAt.toISOString()
+                }
+            );
+        }
+
+        return res.status(201).json({
+            message: "Message sent successfully.",
+            data: newMessage
+        });
+
+    } catch (error) {
+        console.error("Send message error:", error);
+
+        const denied = [
+            "not allowed",
+            "only message",
+            "same school",
+            "same course",
+            "not a member",
+            "inactive users",
+            "invalid conversation"
+        ].some((text) =>
+            String(error.message).toLowerCase().includes(text)
+        );
+
+        return res.status(denied ? 403 : 500).json({
+            message: error.message || "Error sending message."
+        });
     }
-
-    let mediaUrl = null;
-    let mediaType = "none";
-
-    if (file) {
-      mediaType = getMediaType(file.originalname);
-
-      const uploaded = await cloudinary.uploader.upload(file.path, {
-        resource_type: mediaType === "video" ? "video" : "auto",
-        folder: "chat_media",
-        public_id: file.originalname
-          .split(".")[0]
-          .replace(/\s+/g, "_")
-          .replace(/[^a-zA-Z0-9_-]/g, "")
-      });
-
-      mediaUrl = uploaded.secure_url;
-    }
-
-    const newMessage = await ChatMessage.create({
-      chatID: chat.chatID,
-      messageContent: message,
-      mediaUrl,
-      senderID,
-    });
-
-    // Keep the chat's updatedAt fresh so it reflects the latest activity
-    await Chats.update(
-      { updatedAt: new Date() },
-      { where: { chatID: chat.chatID } }
-    );
-
-    const userDet = await User.findOne({
-      where: { userID: senderID },
-      attributes: ["userID", "fname", "sname", "profileUrl"]
-    });
-
-    newMessage.dataValues.senderName = `${userDet.fname} ${userDet.sname}`;
-    newMessage.dataValues.profileUrl = userDet.profileUrl;
-    newMessage.dataValues.status = "sent";
-
-    // Replying means I have read everything so far (their ticks turn blue)
-    await markRead(req.io, chat.chatID, senderID);
-
-    // Live update for anyone with this chat open
-    req.io.to(chat.chatID).emit("new_message", { newMessage });
-
-    // Live update of every member's chat list, even if the chat isn't open
-    const members = await ChatMember.findAll({
-      where: { chatID: chat.chatID },
-      attributes: ["userID"],
-    });
-
-    const chatUpdate = {
-      chatID: chat.chatID,
-      message: newMessage.messageContent || "",
-      lastMessageTime: new Date(newMessage.createdAt).toISOString(),
-      senderID,
-      senderName: newMessage.dataValues.senderName,
-    };
-
-    members.forEach((m) => {
-      req.io.to(`user:${m.userID}`).emit("chat_updated", chatUpdate);
-    });
-
-    // Delivered = a device of the recipient is connected right now
-    // (rooms.has works on a single server; a cluster would need fetchSockets)
-    const onlineRecipients = members
-      .map((m) => m.userID)
-      .filter((id) => id !== senderID)
-      .filter((id) => req.io.sockets.adapter.rooms.has(`user:${id}`));
-
-    if (onlineRecipients.length > 0) {
-      const deliveredAt = new Date();
-
-      await ChatMember.update(
-        { lastDeliveredAt: deliveredAt },
-        { where: { chatID: chat.chatID, userID: { [Op.in]: onlineRecipients } } }
-      );
-
-      req.io.to(`user:${senderID}`).emit("messages_delivered", {
-        chatID: chat.chatID,
-        userID: onlineRecipients[0],
-        at: deliveredAt.toISOString(),
-      });
-    }
-
-    res.status(201).json({
-      message: "Message sent successfully",
-      data: newMessage
-    });
-
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Error sending message", error: err.message });
-  }
 };
 
 // ---------- Chat list ----------

@@ -17,7 +17,7 @@ import "./modules/e&a/indexR.js";
 import { ChatMember } from "./modules/chats/chatMembers.js";
 import { User } from "./modules/Users.js";
 import { markDeliveredForUser } from "./controllers/chatModule/chatController.js";
-
+import { provisionAllClassGroup } from "./middlewares/chatService.js";
 import userRoutes from "./Routers/academics/userRoutes.js";
 import classRoutes from "./Routers/academics/classRoutes.js";
 import courseRoutes from "./Routers/academics/courseRoutes.js";
@@ -343,10 +343,13 @@ async function startServer() {
         console.log("Database connection established.");
 
         // Creates missing tables without altering existing columns.
+      
         await sequelize.sync();
-
         console.log("Database models synchronized.");
-
+        
+        // Ensure every existing class has its permanent chat group.
+        await provisionAllClassGroups();
+      
         server.listen(3000, "0.0.0.0", () => {
             console.log("Server running on port 3000");
 
